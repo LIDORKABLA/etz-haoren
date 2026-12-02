@@ -6703,6 +6703,9 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   .sh-cov .h{font-weight:800;color:var(--text-2);font-size:12px}
   .sh-cov .c{border-radius:10px;padding:6px 8px;background:#E4F2EE;color:#075E54;font-weight:600}
   .sh-cov .c.bad{background:#FCE7E4;color:#A32E22;font-weight:800}
+  .sh-cov .c.warn{background:#FFF1DC;color:#7A4D05}
+  .sh-cov .c b{font-variant-numeric:tabular-nums;margin-inline-end:4px}
+  .sh-t .cov td.warn{color:#7A4D05;background:#FFF1DC}
   .sh-cov .d{font-weight:800;padding:6px 0}
   /* טבלת ניהול */
   .sh-tw{overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border);border-radius:16px;background:#fff;margin-bottom:12px}
@@ -6821,21 +6824,32 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   function closeSheet(){ var s=q("#shSheet"); s.classList.remove("open"); s.setAttribute("aria-hidden","true"); }
 
   /* כיסוי ערבים: list = [{name,role,cells}] */
-  function coverage(list){
-    var out=[];
-    for(var d=0;d<5;d++){
-      var o={store:[],center:[]};
-      list.forEach(function(e){ if((e.role==="store"||e.role==="center")&&isEve(e.cells&&e.cells[d])) o[e.role].push(e.name); });
-      out.push(o);
-    }
-    return out;
+  /* בוקר קודם: יעד בוקר = חצי מהצוות בעיגול למעלה, ערב = חצי בעיגול למטה. מינימום 1 בכל משמרת */
+  function isMor(c){ if(!c||!c.s) return false; if(c.s==="morning"||c.s==="double") return true; if(c.s==="other") return !((c.t||"")>="20:00")||(c.f||"99")<="08:00"; return false; }
+  function isWork(c){ return !!c&&!!c.s&&c.s!=="off"; }
+  function deptStat(list,role,d){
+    var o={n:0,m:[],e:[],off:[],nos:[]};
+    list.forEach(function(x){
+      if(x.role!==role) return;
+      var c=x.cells?x.cells[d]:null;
+      if(!x.cells){ o.n++; o.nos.push(x.name); return; }
+      if(!isWork(c)){ o.off.push(x.name); return; }
+      o.n++; if(isMor(c)) o.m.push(x.name); if(isEve(c)) o.e.push(x.name);
+    });
+    o.tM=o.n?Math.max(1,Math.ceil(o.n/2)):0; o.tE=o.n?Math.max(1,Math.floor(o.n/2)):0;
+    o.okM=o.m.length>=o.tM; o.okE=o.e.length>=o.tE;
+    return o;
   }
-  function covHTML(cov){
-    var h='<div class="sh-cov"><div class="h"></div><div class="h">חנות</div><div class="h">מוקד</div>';
-    cov.forEach(function(o,d){
+  function stats(list){ var out=[]; for(var d=0;d<5;d++) out.push({store:deptStat(list,"store",d),center:deptStat(list,"center",d)}); return out; }
+  function stCls(have,need){ return have>=need?"ok":have===0?"bad":"warn"; }
+  function covHTML(st,role){
+    var h='<div class="sh-cov"><div class="h"></div><div class="h">בוקר</div><div class="h">ערב</div>';
+    st.forEach(function(o,d){
+      var x=o[role];
       h+='<div class="d">'+DAYS[d]+'</div>';
-      ["store","center"].forEach(function(r){
-        var n=o[r]; h+='<div class="c'+(n.length?'':' bad')+'">'+(n.length?esc(n.join(", ")):"חסר!")+'</div>';
+      [["m","tM"],["e","tE"]].forEach(function(k){
+        var n=x[k[0]], need=x[k[1]], cl=stCls(n.length,need);
+        h+='<div class="c'+(cl==="ok"?"":cl==="bad"?" bad":" warn")+'"><b>'+n.length+'/'+need+'</b> '+(n.length?esc(n.join(", ")):"חסר")+'</div>';
       });
     });
     return h+'</div>';
@@ -6898,7 +6912,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   function startPoll(){ stopPoll(); E.timer=setInterval(function(){ if(!document.hidden&&q("#shOv").classList.contains("open")) loadBoard(); },45000); }
   function stopPoll(){ if(E.timer){ clearInterval(E.timer); E.timer=null; } }
   async function loadBoard(){
-    if(!E.code) return;
+    if(!E.code||!E.data||(E.data.emp.role!=="store"&&E.data.emp.role!=="center")) return;
     try{ E.board=await rpc("sh_board",{p_code:E.code}); var b=q("#shBoard"); if(b) b.innerHTML=boardInner(); }catch(e){}
   }
   function boardInner(){
@@ -6908,8 +6922,8 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
       if(r.name===me.name&&!me.fixed) cells=E.days.map(function(x){ return {s:x.c,f:x.f,t:x.t}; });
       return {name:r.name,role:r.role,cells:cells};
     });
-    var miss=list.filter(function(r){ return (r.role==="store"||r.role==="center")&&!r.cells; }).map(function(r){ return first(r.name); });
-    return covHTML(coverage(list))+(miss.length?'<p class="sh-mut" style="margin-top:8px">עוד לא הגישו: '+esc(miss.join(", "))+'</p>':'');
+    var miss=list.filter(function(r){ return r.role===me.role&&!r.cells; }).map(function(r){ return r.name; });
+    return covHTML(stats(list),me.role)+(miss.length?'<p class="sh-mut" style="margin-top:8px">עוד לא הגישו: '+esc(miss.join(", "))+'</p>':'');
   }
   function statusHTML(info){
     var o=info.open;
@@ -6937,13 +6951,12 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
       else{
         var nm=E.days.filter(function(x){ return x.p==="must"; }).length;
         h+='<div class="sh-mut" style="margin:4px 4px 10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>לכל יום: משמרת ודירוג.</span><span class="sh-pill '+(nm>=2?"warn":"")+'">"חייב": '+nm+' מתוך 2</span></div>';
-        if(!ro) h+='<div class="sh-acts"><button type="button" class="sh-btn" data-fill="morning">הכול בוקר</button><button type="button" class="sh-btn" data-fill="evening">הכול ערב</button></div>';
         h+='<div id="shDays">';
         for(var i=0;i<6;i++) h+=dayHTML(i,ro);
         h+='</div>';
       }
     }
-    h+='<div class="sh-card"><h4>מצב משמרות הערב</h4><p class="sh-mut" style="margin-bottom:10px">בכל ערב צריך לפחות איש מכירות חנות אחד ואיש מוקד אחד. כפולה נחשבת ערב.</p><div id="shBoard">'+boardInner()+'</div></div>';
+    if(me.role==="store"||me.role==="center") h+='<div class="sh-card"><h4>מצב המשמרות · '+ROLES[me.role]+'</h4><p class="sh-mut" style="margin-bottom:10px">הבוקר קודם. היעד בכל יום: חצי מהצוות בבוקר וחצי בערב. כשהמספר אי־זוגי, הבוקר מקבל יותר. כפולה נחשבת גם בוקר וגם ערב.</p><div id="shBoard">'+boardInner()+'</div></div>';
     q("#shBody").innerHTML=h;
     updSubBar();
   }
@@ -7008,7 +7021,6 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     if(t.dataset.chcode){ openChCode(); return; }
     if(t.dataset.full){ var p=(E.data.published||[]).filter(function(x){ return x.week===t.dataset.full; })[0]; if(p) sheet("סידור "+rangeTxt(p.week),fullTable(p.week,E.data.employees,p.schedule)); return; }
     if(t.dataset.img){ var p2=(E.data.published||[]).filter(function(x){ return x.week===t.dataset.img; })[0]; if(p2) exportImage(p2.week,E.data.employees,p2.schedule,p2.published_at); return; }
-    if(t.dataset.fill){ E.days.forEach(function(x,i){ if(i<5){ x.c=t.dataset.fill; if(x.p==="must"&&!x.r) x.p="prefer"; } else if(!x.c) x.c="work"; }); saveDraft(); renderEmp(); return; }
     var i=+t.dataset.d; if(isNaN(i)) return;
     var x=E.days[i];
     if(t.dataset.c){ x.c=t.dataset.c; if(x.c!=="other"){ x.f=""; x.t=""; } }
@@ -7070,7 +7082,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
       A.target=d.target; A.thisWeek=d.this_week; A.info=d.info; A.week=d.info.week;
       A.emps=d.employees||[]; A.act=sortEmps(A.emps.filter(function(e){ return e.active; }));
       A.subs={}; (d.subs||[]).forEach(function(s){ A.subs[s.emp_id]=s; });
-      A.row=d.week||null; A.dirty=false; A.alts=null;
+      A.row=d.week||null; A.dirty=false; A.alts=null; A.hist=[];
       A.grid=baseGrid();
       if(A.row&&A.row.draft){ Object.keys(A.row.draft).forEach(function(k){ if(A.grid[k]) A.grid[k]=A.row.draft[k]; }); }
       renderAdm();
@@ -7082,7 +7094,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     if(s&&s.days) return s.days.map(function(x){ var c={s:x.c}; if(x.c==="other"){ c.f=x.f; c.t=x.t; } return c; });
     var r=[]; for(var i=0;i<6;i++) r.push({s:i===5?"work":"morning",def:1}); return r;
   }
-  /* מי שלא הגיש משובץ לפי צורך: משלים ערבים חסרים (עד 2 מכל סוג), אחרת בוקר */
+  /* מי שלא הגיש משובץ לפי צורך: קודם משלים בוקר, אחר כך ערב, לפי היעד של המחלקה */
   function baseGrid(){
     var g={}, flex=[];
     A.act.forEach(function(e){ g[e.id]=baseRow(e); if(g[e.id][0]&&g[e.id][0].def) flex.push(e); });
@@ -7090,20 +7102,34 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     for(var d=0;d<5;d++){
       ["store","center"].forEach(function(role){
         var fl=flex.filter(function(e){ return e.role===role; }); if(!fl.length) return;
-        var have=A.act.filter(function(e){ return e.role===role&&!g[e.id][d].def&&isEve(g[e.id][d]); }).length;
-        fl.sort(function(a,b){ return eve(a)-eve(b); }).forEach(function(e){ if(have<2){ g[e.id][d]={s:"evening",def:1}; have++; } });
+        var lst=A.act.filter(function(e){ return e.role===role; }).map(function(e){ return {name:e.name,role:role,cells:g[e.id][d].def?null:g[e.id]}; });
+        var st=deptStat(lst,role,d), m=st.m.length, ev=st.e.length;
+        fl.sort(function(a,b){ return eve(a)-eve(b); }).forEach(function(e){
+          if(m<st.tM){ g[e.id][d]={s:"morning",def:1}; m++; }
+          else if(ev<st.tE){ g[e.id][d]={s:"evening",def:1}; ev++; }
+          else { g[e.id][d]={s:"morning",def:1}; m++; }
+        });
       });
     }
     return g;
   }
   function listFrom(g){ return A.act.map(function(e){ return {name:e.name,role:e.role,cells:g[e.id]}; }); }
   function evaluate(g){
-    var cov=coverage(listFrom(g)), fails=[], br={must:[],important:[],prefer:[]};
-    cov.forEach(function(o,d){ ["store","center"].forEach(function(r){ if(!o[r].length) fails.push({d:d,role:r}); }); });
-    A.act.forEach(function(e){ if(e.fixed) return; for(var d=0;d<6;d++){ var r=reqOf(e.id,d); if(r&&differs(g[e.id][d],r)) br[r.p||"prefer"].push({e:e,d:d,r:r}); } });
-    return {cov:cov,fails:fails,br:br};
+    var st=stats(listFrom(g)), fails=[], gaps=[], br={must:[],important:[],prefer:[]};
+    st.forEach(function(o,d){ ["store","center"].forEach(function(r){
+      var x=o[r]; if(!x.n) return;
+      [["m","tM","בוקר"],["e","tE","ערב"]].forEach(function(k){
+        var have=x[k[0]].length, need=x[k[1]];
+        if(have===0) fails.push({d:d,role:r,kind:k[2]});
+        else if(have<need) gaps.push({d:d,role:r,kind:k[2],have:have,need:need});
+      });
+    }); });
+    A.act.forEach(function(e){ if(e.fixed) return; for(var d=0;d<6;d++){ var r=reqOf(e.id,d); if(r&&differs(g[e.id][d],r)) br[r.p||"prefer"].push({e:e,d:d,r:r,got:g[e.id][d]}); } });
+    return {st:st,fails:fails,gaps:gaps,br:br};
   }
   function setDirty(){ A.dirty=true; }
+  function snap(){ A.hist=A.hist||[]; A.hist.push(clone(A.grid)); if(A.hist.length>50) A.hist.shift(); }
+  function undo(){ if(!A.hist||!A.hist.length) return; A.grid=A.hist.pop(); setDirty(); renderAdm(); tst("הפעולה האחרונה בוטלה"); }
 
   function renderAdm(){
     var ws=A.week, ev=evaluate(A.grid), h="";
@@ -7120,14 +7146,24 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     else h+=sendTab();
     q("#shAdmBody").innerHTML=h;
   }
+  function failTxt(f){ return DAYS[f.d]+" · "+(f.role==="store"?"חנות":"מוקד")+": "+f.kind+(f.need?" "+f.have+" מתוך "+f.need:" — אין אף אחד"); }
+  function brLine(b){
+    return '<div class="sh-rq"><span class="dn">'+DAYS[b.d]+'</span><div style="flex:1"><b>'+esc(b.e.name)+'</b> · ביקש '+esc(reqTxt(b.r,b.d))+' ← שובץ '+esc(cellTxt(b.got,b.d))+(b.r.r?'<div class="why">הנימוק: '+esc(b.r.r)+'</div>':'')+'</div></div>';
+  }
   function alertsHTML(ev){
     var h="";
-    if(ev.fails.length) h+='<div class="sh-alert bad"><b>חסר כיסוי בערב:</b><br>'+ev.fails.map(function(f){ return DAYS[f.d]+" — "+ROLES[f.role]; }).join("<br>")+'</div>';
-    else h+='<div class="sh-alert ok">✓ כל הערבים עומדים במינימום.</div>';
-    if(ev.br.must.length) h+='<div class="sh-alert bad"><b>בקשות "חייב" שלא כובדו:</b><br>'+ev.br.must.map(function(b){ return esc(b.e.name)+" · "+DAYS[b.d]+": "+esc(reqTxt(b.r,b.d))+(b.r.r?" ("+esc(b.r.r)+")":""); }).join("<br>")+'</div>';
-    if(ev.br.important.length) h+='<div class="sh-alert warn"><b>בקשות "חשוב לי" שלא כובדו:</b> '+ev.br.important.length+'</div>';
+    if(ev.fails.length) h+='<div class="sh-alert bad"><b>משמרת בלי אף אחד:</b><br>'+ev.fails.map(failTxt).join("<br>")+'</div>';
+    if(ev.gaps.length) h+='<div class="sh-alert warn"><b>מתחת ליעד:</b><br>'+ev.gaps.map(failTxt).join("<br>")+'</div>';
+    if(!ev.fails.length&&!ev.gaps.length) h+='<div class="sh-alert ok">✓ כל הימים עומדים ביעד של בוקר וערב.</div>';
+    if(ev.br.must.length||ev.br.important.length){
+      h+='<div class="sh-card" style="border-color:#F3C4BE"><h4>שיבוצים בניגוד לבקשה</h4>';
+      if(ev.br.must.length) h+='<p style="margin:6px 0 2px;font-weight:800;color:#A32E22">חייב ('+ev.br.must.length+')</p>'+ev.br.must.map(brLine).join("");
+      if(ev.br.important.length) h+='<p style="margin:10px 0 2px;font-weight:800;color:#7A4D05">חשוב לי ('+ev.br.important.length+')</p>'+ev.br.important.map(brLine).join("");
+      h+='</div>';
+    }
+    if(ev.br.prefer.length) h+='<p class="sh-mut" style="margin:-4px 4px 10px">בנוסף '+ev.br.prefer.length+' שינויים בבקשות "מעדיף".</p>';
     var miss=A.act.filter(function(e){ return !e.fixed&&!A.subs[e.id]; });
-    if(miss.length) h+='<div class="sh-alert warn">עוד לא הגישו: '+esc(miss.map(function(e){ return e.name; }).join(", "))+'. המערכת שיבצה אותם לפי הצורך: קודם השלמת ערבים חסרים, ואחר כך בוקר. מסומנים במסגרת מקווקוות.</div>';
+    if(miss.length) h+='<div class="sh-alert warn">עוד לא הגישו: '+esc(miss.map(function(e){ return e.name; }).join(", "))+'. המערכת שיבצה אותם לפי הצורך: קודם בוקר, אחר כך ערב. מסומנים במסגרת מקווקוות.</div>';
     return h;
   }
   function gridTab(ev){
@@ -7148,12 +7184,16 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
       h+='</tr>';
     });
     ["store","center"].forEach(function(r){
-      h+='<tr class="cov"><th>ערב · '+(r==="store"?"חנות":"מוקד")+'</th>';
-      for(var d=0;d<6;d++){ if(d===5){ h+='<td></td>'; continue; } var n=ev.cov[d][r].length; h+='<td class="'+(n?"ok":"bad")+'">'+n+'</td>'; }
-      h+='</tr>';
+      [["m","tM","בוקר"],["e","tE","ערב"]].forEach(function(k){
+        h+='<tr class="cov"><th>'+k[2]+' · '+(r==="store"?"חנות":"מוקד")+'</th>';
+        for(var d=0;d<6;d++){ if(d===5){ h+='<td></td>'; continue; } var x=ev.st[d][r], n=x[k[0]].length, need=x[k[1]]; h+='<td class="'+stCls(n,need)+'"><span class="sh-ltr" dir="ltr">'+n+'/'+need+'</span></td>'; }
+        h+='</tr>';
+      });
     });
     h+='</tbody></table></div>';
     h+='<p class="sh-mut" style="margin:-4px 4px 12px">לחיצה על משבצת לעריכה. עיגול "!" = הסידור שונה מהבקשה. אדום חייב, כתום חשוב, אפור מעדיף.</p>';
+    var hn=(A.hist||[]).length;
+    h+='<div class="sh-acts"><button type="button" class="sh-btn" data-act="undo"'+(hn?'':' disabled')+'>↶ ביטול פעולה אחרונה'+(hn?' ('+hn+')':'')+'</button></div>';
     h+='<div class="sh-acts"><button type="button" class="sh-btn" data-act="rebuild">↺ בנה מחדש מהבקשות</button><button type="button" class="sh-btn" data-act="save">💾 שמור טיוטה</button></div>';
     h+='<div class="sh-acts"><button type="button" class="sh-btn" data-act="img">🖼 ייצוא תמונה</button><button type="button" class="sh-btn pri" data-act="publish">📣 פרסום לעובדים</button></div>';
     if(A.row&&A.row.published_at) h+='<div class="sh-acts"><button type="button" class="sh-btn dng" data-act="unpublish">ביטול פרסום</button></div>';
@@ -7217,7 +7257,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     if(v==="other!"){ var f=q("#shCF").value, t=q("#shCT").value; if(!f||!t||f>=t){ tst("שעות לא תקינות"); return; } nc={s:"other",f:f,t:t}; }
     else if(v==="req"){ var r=reqOf(id,d); nc={s:r.c}; if(r.c==="other"){ nc.f=r.f; nc.t=r.t; } }
     else nc={s:v};
-    A.grid[id][d]=nc; setDirty(); closeSheet(); renderAdm();
+    snap(); A.grid[id][d]=nc; setDirty(); closeSheet(); renderAdm();
   }
 
   /* ---------- עובד: עריכה ---------- */
@@ -7256,9 +7296,9 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
         window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank"); return;
       }
       closeSheet();
-      var keep=A.dirty?clone(A.grid):null, tab=A.tab;
+      var keep=A.dirty?clone(A.grid):null, tab=A.tab, hist=A.hist;
       await loadAdm(A.week); A.tab=tab;
-      if(keep){ Object.keys(keep).forEach(function(k){ if(A.grid[k]) A.grid[k]=keep[k]; }); A.dirty=true; }
+      if(keep){ Object.keys(keep).forEach(function(k){ if(A.grid[k]) A.grid[k]=keep[k]; }); A.dirty=true; } A.hist=hist||[];
       renderAdm();
     }catch(err){ tst(err.message); }
   }
@@ -7266,32 +7306,39 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   /* ---------- חלופות חכמות (בלי AI) ---------- */
   function solve(strategy){
     var g=clone(A.grid), changes=[], used={}, unresolved=[];
-    var cands=function(d,role){ return A.act.filter(function(e){ return e.role===role&&!e.fixed&&!isEve(g[e.id][d]); }); };
-    var haveN=function(d,role){ return A.act.filter(function(e){ return e.role===role&&isEve(g[e.id][d]); }).length; };
-    var need=[]; for(var d=0;d<5;d++){ need.push({d:d,role:"store"}); need.push({d:d,role:"center"}); }
-    need.sort(function(a,b){ return cands(a.d,a.role).length-cands(b.d,b.role).length; });
-    need.forEach(function(n){
-      var target=strategy==="strong"?2:1, have=haveN(n.d,n.role);
-      while(have<target){
-        var best=null;
-        cands(n.d,n.role).forEach(function(e){
-          var c=g[e.id][n.d], p=prio(e.id,n.d), base=PCOST[p];
-          var opts=[{to:"evening",cost:base+(c.s==="off"?80:0)+(c.s==="other"?5:0)}];
-          if(c.s!=="off") opts.push({to:"double",cost:base*0.5+12});
-          opts.forEach(function(o){
-            var cost=o.cost;
-            if(strategy==="fair"||strategy==="strong") cost+=30*Math.pow(used[e.id]||0,2);
-            if(strategy==="double") cost+=(o.to==="evening"?60:-6);
-            if(strategy==="strong"&&have>=1&&(p==="important"||p==="must"||c.s==="off")) cost=Infinity;
-            if(!best||cost<best.cost) best={e:e,to:o.to,cost:cost,from:c,p:p};
+    var lst=function(){ return listFrom(g); };
+    for(var d=0;d<5;d++){
+      ["store","center"].forEach(function(role){
+        for(var guard=0;guard<12;guard++){
+          var x=deptStat(lst(),role,d); if(!x.n) return;
+          var needM=x.tM-x.m.length, needE=x.tE-x.e.length;
+          if(needM<=0&&needE<=0) return;
+          var side=needM>0?"m":"e", surM=x.m.length-x.tM, surE=x.e.length-x.tE, best=null;
+          A.act.forEach(function(e){
+            if(e.role!==role||e.fixed) return;
+            var c=g[e.id][d], p=prio(e.id,d), base=PCOST[p], mo=isMor(c), ev=isEve(c), opts=[];
+            if(side==="m"){
+              if(ev&&!mo){ if(surE>0) opts.push({to:"morning",cost:base}); opts.push({to:"double",cost:base*0.5+12}); }
+              if(!isWork(c)) opts.push({to:"morning",cost:base+80});
+            }else{
+              if(mo&&!ev){ if(surM>0) opts.push({to:"evening",cost:base}); opts.push({to:"double",cost:base*0.5+12}); }
+              if(!isWork(c)) opts.push({to:"evening",cost:base+80});
+            }
+            opts.forEach(function(o){
+              var cost=o.cost;
+              if(strategy==="fair") cost+=30*Math.pow(used[e.id]||0,2);
+              if(strategy==="double") cost+=(o.to==="double"?-6:60);
+              if(strategy==="nodouble"&&o.to==="double") cost+=200;
+              if(!best||cost<best.cost) best={e:e,to:o.to,cost:cost,from:c,p:p};
+            });
           });
-        });
-        if(!best||best.cost===Infinity){ if(have<1) unresolved.push(n); break; }
-        g[best.e.id][n.d]={s:best.to};
-        changes.push({id:best.e.id,name:best.e.name,d:n.d,from:best.from,to:{s:best.to},p:best.p});
-        used[best.e.id]=(used[best.e.id]||0)+1; have++;
-      }
-    });
+          if(!best){ unresolved.push({d:d,role:role}); return; }
+          g[best.e.id][d]={s:best.to};
+          changes.push({id:best.e.id,name:best.e.name,d:d,from:best.from,to:{s:best.to},p:best.p});
+          used[best.e.id]=(used[best.e.id]||0)+1;
+        }
+      });
+    }
     changes.sort(function(a,b){ return a.d-b.d; });
     return {grid:g,changes:changes,unresolved:unresolved};
   }
@@ -7304,7 +7351,8 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
       h+='<div class="sh-alt"><h5>'+esc(a.title)+'</h5><p class="sh-mut">'+esc(a.desc||"")+'</p><ul>';
       if(!a.changes.length) h+='<li>בלי שינויים</li>';
       a.changes.forEach(function(c){ h+='<li><b>'+esc(c.name)+'</b> · '+DAYS[c.d]+': '+esc(cellTxt(c.from,c.d))+' ← '+esc(cellTxt(c.to,c.d))+(c.p&&c.p!=="none"?' <span class="sh-pr '+c.p+'">'+PRI[c.p]+'</span>':c.p==="none"?' <span class="sh-pr prefer">לא הגיש</span>':'')+(c.why?'<div class="sh-mut">'+esc(c.why)+'</div>':'')+'</li>'; });
-      h+='</ul>'+(ev.fails.length?'<div class="sh-alert bad">עדיין חסר: '+ev.fails.map(function(f){ return DAYS[f.d]+" "+(f.role==="store"?"חנות":"מוקד"); }).join(", ")+'</div>':'<div class="sh-alert ok">✓ עומד בתנאי הערב · נפגעו: חייב '+ev.br.must.length+' · חשוב '+ev.br.important.length+' · מעדיף '+ev.br.prefer.length+'</div>')+
+      h+='</ul>'+(ev.fails.length||ev.gaps.length?'<div class="sh-alert '+(ev.fails.length?'bad':'warn')+'">עדיין חסר: '+ev.fails.concat(ev.gaps).map(failTxt).join(", ")+'</div>':'<div class="sh-alert ok">✓ עומד ביעד בוקר וערב</div>')+
+        '<p class="sh-mut" style="margin:6px 0 10px">נפגעו: חייב '+ev.br.must.length+' · חשוב '+ev.br.important.length+' · מעדיף '+ev.br.prefer.length+'</p>'+
         '<button type="button" class="sh-btn pri" data-alt="'+i+'" style="width:100%">החלת החלופה</button></div>';
     });
     sheet(title,h);
@@ -7312,8 +7360,8 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   function localAlts(){
     var defs=[["min","מינימום פגיעה","הכי מעט פגיעה בבקשות. מעדיף להזיז מי שסימן \"מעדיף\" או לא הגיש."],
               ["fair","פיזור הוגן","השינויים מתחלקים בין כמה עובדים, ולא נופלים על אותו אחד."],
-              ["double","שומר על הבוקר","מאריך בוקר לכפולה במקום להעביר לערב. העובד לא מאבד את הבוקר שביקש."],
-              ["strong","חיזוק ל־2 בערב","מוסיף איש שני בערב, רק כשזה פוגע ב\"מעדיף\" או במי שלא הגיש."]];
+              ["double","עם כפולות","משלים חוסר בעזרת כפולה, כך שהעובד שומר על המשמרת שביקש."],
+              ["nodouble","בלי כפולות","רק העברות בין בוקר לערב, בלי להאריך ימים."]];
     var seen={}, out=[];
     defs.forEach(function(df){
       var r=solve(df[0]); if(!r.changes.length) return;
@@ -7331,7 +7379,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   }
   async function runAI(){
     var btn=q("#shAiGo"), st=q("#shAiSt"); btn.disabled=true; st.textContent="ה־AI בונה חלופות… (עד דקה)";
-    var payload={week:A.week,days:DAYS,rules:"ראשון עד חמישי: בכל ערב לפחות איש 'מכירות חנות' אחד ואיש 'מכירות מוקד' אחד. כפולה נחשבת ערב. עדיף 2 מכל סוג. בוקר 08:00-18:00, ערב 10:00-20:00, כפולה 08:00-20:00, שישי 08:00-12:00. מנהל ולוגיסטיקה לא נספרים.",
+    var payload={week:A.week,days:DAYS,rules:"ראשון עד חמישי, בכל מחלקה (מכירות חנות, מכירות מוקד) בנפרד: הבוקר חשוב יותר. סופרים כמה עובדים מהמחלקה עובדים באותו יום (לא בחופש). יעד בוקר = חצי בעיגול למעלה, יעד ערב = חצי בעיגול למטה, ומינימום 1 בכל משמרת. לדוגמה 4 עובדים: 2 בוקר ו-2 ערב. 3 עובדים: 2 בוקר ו-1 ערב. כפולה נחשבת גם בוקר וגם ערב. בוקר 08:00-18:00, ערב 10:00-20:00, כפולה 08:00-20:00, שישי 08:00-12:00. מנהל ולוגיסטיקה לא נספרים.",
       employees:A.act.map(function(e){ return {name:e.name,role:ROLES[e.role],fixed:!!e.fixed,
         current:A.grid[e.id].map(function(c,d){ return cellTxt(c,d); }),
         requests:e.fixed?null:(A.subs[e.id]?A.subs[e.id].days.map(function(x,d){ return {shift:reqTxt(x,d),priority:PRI[x.p||"prefer"],reason:x.r||""}; }):"לא הגיש")}; }),
@@ -7360,7 +7408,8 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     try{
       if(a==="alts") localAlts();
       else if(a==="ai") openAI();
-      else if(a==="rebuild"){ if(!confirm("לבנות את הסידור מחדש לפי הבקשות? שינויים ידניים יימחקו.")) return; A.grid=baseGrid(); setDirty(); renderAdm(); }
+      else if(a==="undo") undo();
+      else if(a==="rebuild"){ if(!confirm("לבנות את הסידור מחדש לפי הבקשות? שינויים ידניים יימחקו.")) return; snap(); A.grid=baseGrid(); setDirty(); renderAdm(); }
       else if(a==="save"){ await adm("save_draft",{week:A.week,schedule:A.grid}); A.dirty=false; tst("הטיוטה נשמרה"); renderAdm(); }
       else if(a==="publish"){
         var ev=evaluate(A.grid);
@@ -7395,7 +7444,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     if(t.dataset.set){ setCell(t.dataset.set); return; }
     if(t.dataset.es){ empAction(t.dataset.es); return; }
     if(t.dataset.ccsave){ saveChCode(); return; }
-    if(t.dataset.alt){ var a=A.alts[+t.dataset.alt]; A.grid=clone(a.grid); setDirty(); closeSheet(); A.tab="grid"; renderAdm(); tst("החלופה הוחלה. אל תשכח לשמור או לפרסם."); return; }
+    if(t.dataset.alt){ var a=A.alts[+t.dataset.alt]; snap(); A.grid=clone(a.grid); setDirty(); closeSheet(); A.tab="grid"; renderAdm(); tst("החלופה הוחלה. אל תשכח לשמור או לפרסם."); return; }
     if(t.id==="shAiGo"){ runAI(); return; }
     if(t.dataset.share){ shareImg(); return; }
     if(t.dataset.dl){ dlImg(); return; }
