@@ -7236,7 +7236,10 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     return h;
   }
   function appLink(){ return location.origin+location.pathname+"#shifts"; }
-  function groupMsg(){ return "*📅 סידור עבודה · עץ האורן*\n*שבוע "+rangeTxt(A.target)+"*\n\nהגשת הבקשות פתוחה ✅\n⏰ מרביעי 09:00 עד שבת 18:00\n\n*איך מגישים?*\n1. נכנסים לקישור\n2. מקלידים את הקוד האישי 🔑\n3. בוחרים משמרת לכל יום ושולחים\n\n👉 "+appLink()+"\n\n_אפשר לחזור ולעדכן עד שההגשה נסגרת._"; }
+  /* וואטסאפ בדסקטופ משבש תווים "כבדים" (אימוג'י וסימנים) שעוברים בקישור. לכן רק טקסט פשוט */
+  function waSafe(t){ return String(t).replace(/[\u2010-\u2015]/g,"-").replace(/[^\u0000-\u07FF\n]/g,"").replace(/[ ]{2,}/g," ").replace(/ +\n/g,"\n"); }
+  function waOpen(t){ window.open("https://wa.me/?text="+encodeURIComponent(waSafe(t)),"_blank"); }
+  function groupMsg(){ return "*סידור עבודה · עץ האורן*\n*שבוע "+rangeTxt(A.target)+"*\n\nהגשת הבקשות פתוחה.\nמרביעי 09:00 עד שבת 18:00\n\n*איך מגישים?*\n1. נכנסים לקישור\n2. מקלידים את הקוד האישי\n3. בוחרים משמרת לכל יום ושולחים\n\n"+appLink()+"\n\n_אפשר לחזור ולעדכן עד שההגשה נסגרת._"; }
   function sendTab(){
     var h='<div class="sh-card"><h4>קישור לקבוצה</h4><p class="sh-mut" style="margin-bottom:8px">העובדים נכנסים עם הקוד האישי שלהם. את הקודים רואים בלשונית "עובדים". קוד עם 🔑 שונה ע״י העובד, ותמיד מוצג כאן העדכני.</p>'+
       '<div class="sh-in" style="direction:ltr;font-size:13.5px;word-break:break-all;background:#F7F6F2">'+esc(appLink())+'</div>'+
@@ -7304,8 +7307,8 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
         if(a==="off"&&!confirm("להסיר את "+e.name+" מהסידור? אפשר להחזיר אחר כך.")) return;
         await adm("emp_active",{id:id,active:a==="on"});
       }else if(a==="wa"){
-        var txt="שלום *"+first(e.name)+"* 👋\n\nהקוד האישי שלך לסידור העבודה:\n🔑 *"+e.code+"*\n\n👉 "+appLink()+"\n\n_אחרי הכניסה אפשר לשנות את הקוד._";
-        window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank"); return;
+        var txt="שלום *"+first(e.name)+"*,\n\nהקוד האישי שלך לסידור העבודה:\n*"+e.code+"*\n\n"+appLink()+"\n\n_אחרי הכניסה אפשר לשנות את הקוד._";
+        waOpen(txt); return;
       }
       closeSheet();
       var keep=A.dirty?clone(A.grid):null, tab=A.tab, hist=A.hist;
@@ -7438,7 +7441,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
       else if(a==="unpublish"){ if(!confirm("לבטל את הפרסום? העובדים לא יראו את הסידור.")) return; await adm("unpublish",{week:A.week}); A.row.published_at=null; tst("הפרסום בוטל"); renderAdm(); }
       else if(a==="img") exportImage(A.week,A.act,A.grid,null);
       else if(a==="copy"){ try{ await navigator.clipboard.writeText(groupMsg()); tst("ההודעה הועתקה"); }catch(e){ prompt("העתק:",groupMsg()); } }
-      else if(a==="wa") window.open("https://wa.me/?text="+encodeURIComponent(groupMsg()),"_blank");
+      else if(a==="wa") waOpen(groupMsg());
     }catch(e){ tst(e.message); }
   }
   q("#shAdmBody").addEventListener("click",function(ev){
