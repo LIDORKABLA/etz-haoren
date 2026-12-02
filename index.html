@@ -1056,6 +1056,11 @@ body.m-count #calcFab{display:inline-flex}
   <!-- ADMIN TAB -->
   <section id="tab-admin" class="tab">
     <div class="panel">
+      <h4>🗓️ סידור עבודה</h4>
+      <p>בקשות העובדים, בניית הסידור, חלופות חכמות ו־AI, עובדים וקודים, פרסום וייצוא כתמונה.</p>
+      <button class="btn primary" id="shAdmOpenBtn" type="button">פתיחת ניהול הסידור</button>
+    </div>
+    <div class="panel">
       <h4>🗂 קטגוריות ומותגים (מודול שטח)</h4>
       <p>העלה את קובץ ייצוא המוצרים מקונימבו (xlsx). נשמרים לכל מק״ט: קטגוריה, תת-קטגוריה, מותג ודגם. אפשר להעלות שוב בכל עדכון — רק מה שבקובץ מתעדכן.</p>
       <input type="file" id="metaFile" accept=".xlsx,.xls,.csv">
@@ -4708,6 +4713,7 @@ async function adminSendPush(){
     <button class="btn" id="modBarcodeBtn" type="button" style="width:100%;margin-bottom:10px"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:17px;height:17px;vertical-align:-3px;margin-left:6px"><path d="M3 5v14M8 5v14M13 5v14M18 5v14M21 5v14"/></svg> מחולל מדבקות ברקוד</button>
     <button class="btn" id="modSignageBtn" type="button" style="width:100%"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:17px;height:17px;vertical-align:-3px;margin-left:6px"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 20h10M8 9h8M8 13h5"/></svg> מחולל שילוט מחיר</button>
     <button class="btn" id="modCatalogBtn" type="button" style="width:100%;margin-top:10px">📖 קטלוג דיגיטלי לשיתוף / PDF</button>
+    <button class="btn" id="modShiftsBtn" type="button" style="width:100%;margin-top:10px">🗓️ סידור עבודה <span style="opacity:.7;font-size:13px">הגשת בקשות</span></button>
     <button class="btn" id="modAdminBtn" type="button" style="width:100%;margin-top:10px">⚙️ ניהול <span style="opacity:.7;font-size:13px">🔒 מנהל</span></button>
     <button class="btn" id="modAgentBtn" type="button" style="width:100%;margin-top:10px;background:linear-gradient(135deg,#0B7D71,#075E54);color:#fff;font-weight:800">✨ סוכן מסמכים AI <span style="opacity:.8;font-size:13px">🔒 מנהל</span></button>    <button class="btn" id="modNotifyBtn" type="button" style="width:100%;margin-top:10px"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:17px;height:17px;vertical-align:-3px;margin-left:6px"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg> הפעלת התראות במכשיר הזה</button>
   </div>
@@ -6633,5 +6639,835 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   sync(); setTimeout(sync,600); setTimeout(sync,2000);
 })();
 </script>
+<!-- ================= מודול סידור עבודה ================= -->
+<style>
+  .sh-ov{position:fixed;inset:0;z-index:305;background:var(--bg,#F4F3EE);display:none;flex-direction:column}
+  .sh-ov.open{display:flex}
+  .sh-top{flex:none;display:flex;align-items:center;gap:10px;padding:10px 14px;color:#fff;
+    padding-top:calc(10px + env(safe-area-inset-top));
+    background:linear-gradient(168deg,#0F9184 0%,var(--pine,#0B7D71) 44%,var(--pine-d,#075E54) 100%)}
+  .sh-top b{font-size:17px;font-weight:800;flex:1}
+  .sh-top button{background:rgba(255,255,255,.18);border:none;color:#fff;height:38px;min-width:38px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;padding:0 10px}
+  .sh-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 14px calc(110px + env(safe-area-inset-bottom))}
+  .sh-wrap{max-width:760px;margin:0 auto}
+  .sh-card{background:#fff;border:1px solid var(--border,#E8E6DF);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+  .sh-card h4{margin:0 0 6px;font-size:16px;font-weight:800}
+  .sh-mut{color:var(--text-2,#5C6672);font-size:13px;margin:0}
+  .sh-ltr{direction:ltr;unicode-bidi:isolate;display:inline-block;font-variant-numeric:tabular-nums}
+  .sh-pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--surface-2,#EFEEE8);color:var(--text-2)}
+  .sh-pill.ok{background:#E4F2EE;color:#075E54}.sh-pill.warn{background:#FFF1DC;color:#7A4D05}.sh-pill.bad{background:#FCE7E4;color:#A32E22}
+  .sh-in{width:100%;box-sizing:border-box;border:1px solid var(--border,#E8E6DF);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--text)}
+  .sh-in:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
+  textarea.sh-in{resize:vertical;min-height:44px;font-size:15px}
+  .sh-btn{border:1px solid var(--border,#E8E6DF);background:#fff;color:var(--text);border-radius:12px;padding:10px 14px;font-size:14.5px;font-weight:700;cursor:pointer;font-family:inherit}
+  .sh-btn.pri{background:var(--brand,#0B7D71);color:#fff;border-color:transparent}
+  .sh-btn.ai{background:linear-gradient(135deg,#0B7D71,#075E54);color:#fff;border-color:transparent}
+  .sh-btn.dng{color:#A32E22}
+  .sh-btn:disabled{opacity:.5}
+  .sh-acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .sh-acts .sh-btn{flex:1 1 auto}
+  /* יום בטופס */
+  .sh-day{background:#fff;border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px}
+  .sh-day.err{border-color:#D7483B;box-shadow:0 0 0 3px rgba(215,72,59,.15)}
+  .sh-dh{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+  .sh-dh b{font-size:16px}.sh-dh span{color:var(--text-3,#98A0AB);font-size:13px}
+  .sh-seg{display:flex;gap:6px;flex-wrap:wrap}
+  .sh-seg button{flex:1 1 0;min-width:56px;border:1px solid var(--border);background:var(--surface-2,#EFEEE8);color:var(--text);border-radius:11px;padding:9px 4px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
+  .sh-seg button.on{background:var(--brand);color:#fff;border-color:transparent}
+  .sh-seg.pri{margin-top:8px}
+  .sh-seg.pri button{font-size:13px;padding:7px 4px;background:#fff}
+  .sh-seg.pri button.on[data-p=prefer]{background:#5C6672}
+  .sh-seg.pri button.on[data-p=important]{background:#DD8A18}
+  .sh-seg.pri button.on[data-p=must]{background:#D7483B}
+  .sh-seg button:disabled{opacity:.55}
+  .sh-hrs{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13.5px;color:var(--text-2)}
+  .sh-hrs input{flex:1;border:1px solid var(--border);border-radius:10px;padding:8px;font-size:16px;font-family:inherit;direction:ltr}
+  .sh-rs{margin-top:8px}
+  .sh-sub{position:fixed;left:0;right:0;bottom:0;z-index:306;background:rgba(255,255,255,.96);border-top:1px solid var(--border);
+    padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:none;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .sh-sub.on{display:block}
+  .sh-sub .in{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:center}
+  .sh-sub .sh-btn{flex:none;padding:13px 22px;font-size:16px}
+  .sh-sub .st{flex:1;font-size:13px;color:var(--text-2);font-weight:600}
+  /* צ'יפים של משמרות */
+  .sh-chip{display:inline-block;padding:5px 9px;border-radius:9px;font-size:13px;font-weight:800;white-space:nowrap;line-height:1.25}
+  .sh-morning{background:#FFF3D6;color:#7A4D05}
+  .sh-evening{background:#E7E9FB;color:#33389A}
+  .sh-double{background:#DDF0EA;color:#075E54}
+  .sh-off{background:#F0EFEA;color:#8A9099}
+  .sh-other{background:#F3E6F7;color:#6E2B85}
+  .sh-work{background:#E3EEF9;color:#1F4F80}
+  .sh-none{background:transparent;color:#B9BEC5}
+  /* כיסוי ערבים */
+  .sh-cov{display:grid;grid-template-columns:64px 1fr 1fr;gap:6px;align-items:stretch;font-size:13px}
+  .sh-cov .h{font-weight:800;color:var(--text-2);font-size:12px}
+  .sh-cov .c{border-radius:10px;padding:6px 8px;background:#E4F2EE;color:#075E54;font-weight:600}
+  .sh-cov .c.bad{background:#FCE7E4;color:#A32E22;font-weight:800}
+  .sh-cov .d{font-weight:800;padding:6px 0}
+  /* טבלת ניהול */
+  .sh-tw{overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border);border-radius:16px;background:#fff;margin-bottom:12px}
+  .sh-t{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;font-size:13px}
+  .sh-t th,.sh-t td{padding:7px 5px;text-align:center;border-bottom:1px solid #F0EFEA}
+  .sh-t thead th{background:#F7F6F2;font-weight:800;position:sticky;top:0;z-index:1}
+  .sh-t thead th small{display:block;color:var(--text-3);font-weight:600}
+  .sh-t tbody th{text-align:right;font-weight:700;white-space:nowrap;padding-inline:10px;background:#fff;position:sticky;right:0;z-index:1}
+  .sh-t td.cl{cursor:pointer;position:relative}
+  .sh-t td.cl:active{background:#F4F3EE}
+  .sh-t .grp td{text-align:right;font-weight:800;font-size:12.5px;padding:6px 10px;color:#fff}
+  .sh-t .g-manager td{background:#5C6672}.sh-t .g-store td{background:#0B7D71}.sh-t .g-center td{background:#2F6FA8}.sh-t .g-logistics td{background:#B26A12}
+  .sh-t .cov th{font-size:12px;color:var(--text-2);background:#FAFAF7}
+  .sh-t .cov td{font-weight:800;background:#FAFAF7}
+  .sh-t .cov td.ok{color:#075E54}.sh-t .cov td.bad{color:#fff;background:#D7483B}
+  .sh-t .def .sh-chip{outline:1.5px dashed #C8CCD2;outline-offset:-1.5px;opacity:.8}
+  .sh-bd{position:absolute;top:2px;left:3px;width:15px;height:15px;border-radius:50%;font-size:10px;font-style:normal;font-weight:900;color:#fff;display:flex;align-items:center;justify-content:center}
+  .sh-bd.prefer{background:#98A0AB}.sh-bd.important{background:#DD8A18}.sh-bd.must{background:#D7483B}
+  .sh-tabs{display:flex;gap:4px;background:var(--surface-2);border:1px solid var(--border);border-radius:13px;padding:4px;margin-bottom:12px}
+  .sh-tabs button{flex:1;border:none;background:transparent;padding:9px 4px;border-radius:9px;font-weight:700;font-size:14px;color:var(--text-2);cursor:pointer;font-family:inherit}
+  .sh-tabs button.on{background:#fff;color:var(--brand-strong);box-shadow:0 1px 3px rgba(16,24,40,.1)}
+  .sh-wk{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .sh-wk b{flex:1;text-align:center;font-size:15.5px}
+  .sh-wk button{width:40px;height:40px;border-radius:11px;border:1px solid var(--border);background:#fff;font-size:18px;cursor:pointer}
+  .sh-alert{border-radius:13px;padding:10px 12px;font-size:13.5px;margin-bottom:10px;line-height:1.55}
+  .sh-alert.bad{background:#FCE7E4;color:#7E2219}.sh-alert.warn{background:#FFF6E5;color:#7A4D05}.sh-alert.ok{background:#E4F2EE;color:#075E54}
+  .sh-rq{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid #F0EFEA;font-size:13.5px}
+  .sh-rq:first-of-type{border-top:none}
+  .sh-rq .dn{width:48px;flex:none;font-weight:800;color:var(--text-2)}
+  .sh-rq .why{color:var(--text-2);font-size:12.5px}
+  .sh-pr{font-size:11.5px;font-weight:800;padding:2px 7px;border-radius:999px}
+  .sh-pr.prefer{background:#EFEEE8;color:#5C6672}.sh-pr.important{background:#FFF1DC;color:#7A4D05}.sh-pr.must{background:#FCE7E4;color:#A32E22}
+  .sh-er{display:flex;align-items:center;gap:10px;padding:11px 4px;border-top:1px solid #F0EFEA;cursor:pointer}
+  .sh-er:first-of-type{border-top:none}
+  .sh-er b{flex:1}
+  .sh-er.off{opacity:.5}
+  /* גיליון תחתון */
+  .sh-sh{position:fixed;inset:0;z-index:320;background:rgba(16,22,28,.5);display:none;align-items:flex-end;justify-content:center}
+  .sh-sh.open{display:flex}
+  .sh-sh .bx{background:#fff;width:100%;max-width:620px;max-height:90vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.2)}
+  .sh-sh .hd{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .sh-sh .hd b{flex:1;font-size:17px}
+  .sh-sh .x{border:none;background:var(--surface-2);width:34px;height:34px;border-radius:9px;font-size:17px;cursor:pointer}
+  .sh-lbl{display:block;font-size:13px;font-weight:800;color:var(--text-2);margin:10px 2px 5px}
+  .sh-alt{border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px}
+  .sh-alt h5{margin:0 0 4px;font-size:15px}
+  .sh-alt ul{margin:8px 0;padding-inline-start:18px;font-size:13.5px;line-height:1.6}
+  .sh-full{border-collapse:collapse;width:100%;font-size:12.5px}
+  .sh-full th,.sh-full td{border-bottom:1px solid #F0EFEA;padding:6px 3px;text-align:center}
+  .sh-full tbody th{text-align:right;white-space:nowrap}
+  .sh-imgprev{width:100%;border-radius:12px;border:1px solid var(--border);display:block}
+  .sh-code{font-size:28px;letter-spacing:8px;text-align:center;font-weight:800}
+</style>
+
+<div id="shOv" class="sh-ov" aria-hidden="true">
+  <div class="sh-top"><button type="button" data-shclose="shOv" aria-label="חזרה">→</button><b>סידור עבודה</b><button type="button" id="shOut" style="display:none">יציאה</button></div>
+  <div class="sh-body"><div class="sh-wrap" id="shBody"></div></div>
+  <div class="sh-sub" id="shSubBar"><div class="in"><div class="st" id="shSubSt"></div><button type="button" class="sh-btn pri" id="shSubmit">שליחת הבקשות</button></div></div>
+</div>
+
+<div id="shAdm" class="sh-ov" aria-hidden="true">
+  <div class="sh-top"><button type="button" data-shclose="shAdm" aria-label="חזרה">→</button><b>ניהול סידור עבודה</b><button type="button" id="shAdmReload" aria-label="רענון">⟳</button></div>
+  <div class="sh-body"><div class="sh-wrap" id="shAdmBody"></div></div>
+</div>
+
+<div id="shSheet" class="sh-sh" aria-hidden="true"><div class="bx"><div class="hd"><b id="shShT"></b><button type="button" class="x" data-shclosesheet>✕</button></div><div id="shShB"></div></div></div>
+
+<script>
+/* ===================== סידור עבודה ===================== */
+(function(){
+  "use strict";
+  var DAYS=["ראשון","שני","שלישי","רביעי","חמישי","שישי"];
+  var SHL={morning:"בוקר",evening:"ערב",double:"כפולה",off:"חופש",other:"אחר",work:"עובד"};
+  var SHH={morning:"08:00–18:00",evening:"10:00–20:00",double:"08:00–20:00",work:"08:00–12:00"};
+  var PRI={prefer:"מעדיף",important:"חשוב לי",must:"חייב"};
+  var PCOST={none:3,prefer:10,important:35,must:500};
+  var ROLES={manager:"הנהלה",store:"מכירות חנות",center:"מכירות מוקד",logistics:"לוגיסטיקה"};
+  var RORD=["manager","store","center","logistics"];
+  var CH_WD=["morning","evening","double","off","other"], CH_FR=["work","off","other"];
+  var LSK="etz_sh_code";
+
+  function q(s,r){ return (r||document).querySelector(s); }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function ltr(s){ return '<span class="sh-ltr" dir="ltr">'+esc(s)+'</span>'; }
+  function tst(m){ try{ toast(m); }catch(e){ alert(m); } }
+  function adays(ws,i){ var d=new Date(ws+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+i); return d; }
+  function dm(ws,i){ var d=adays(ws,i); return d.getUTCDate()+"."+(d.getUTCMonth()+1); }
+  function dmy(ws,i){ return dm(ws,i)+"."+adays(ws,i).getUTCFullYear(); }
+  function isoAdd(ws,n){ return adays(ws,n).toISOString().slice(0,10); }
+  function rangeTxt(ws){ return dm(ws,0)+" עד "+dmy(ws,5); }
+  function clone(o){ return JSON.parse(JSON.stringify(o)); }
+  function first(n){ return String(n||"").split(" ")[0]; }
+  function isEve(c){ return !!c&&(c.s==="evening"||c.s==="double"||(c.s==="other"&&(c.t||"")>="20:00")); }
+  function cellTxt(c,d){ if(!c||!c.s) return "—"; if(c.s==="other") return (c.f||"?")+"–"+(c.t||"?"); if(d===5&&c.s==="work") return SHH.work; return SHL[c.s]||c.s; }
+  function chip(c,d){
+    if(!c||!c.s) return '<span class="sh-chip sh-none">—</span>';
+    var t=(c.s==="other"||(d===5&&c.s==="work"))?ltr(cellTxt(c,d)):esc(cellTxt(c,d));
+    return '<span class="sh-chip sh-'+c.s+'">'+t+'</span>';
+  }
+  function reqTxt(r,d){ if(!r||!r.c) return "—"; return r.c==="other"?"אחר "+(r.f||"")+"–"+(r.t||""):(d===5&&r.c==="work"?"עובד":SHL[r.c]); }
+  function differs(c,r){ if(!r||!r.c) return false; if(!c||c.s!==r.c) return true; return r.c==="other"&&(c.f!==r.f||c.t!==r.t); }
+  function fmtAt(ts){ if(!ts) return ""; try{ return fmtTs(new Date(ts).toLocaleString("sv-SE",{timeZone:"Asia/Jerusalem"}).replace(" ","T")); }catch(e){ return ""; } }
+  function fmtTs(s){ if(!s) return ""; var m=String(s).match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d)/); return m?(+m[3])+"."+(+m[2])+" "+m[4]:""; }
+  async function rpc(fn,args){
+    if(typeof sb==="undefined"||!sb) throw new Error("אין חיבור לשרת");
+    var r=await sb.rpc(fn,args);
+    if(r.error) throw new Error(r.error.message||"שגיאת שרת");
+    return r.data;
+  }
+  function openOv(id){ var o=q("#"+id); o.classList.add("open"); o.setAttribute("aria-hidden","false"); }
+  function closeOv(id){
+    var o=q("#"+id); o.classList.remove("open"); o.setAttribute("aria-hidden","true");
+    if(id==="shOv"){ q("#shSubBar").classList.remove("on"); stopPoll(); if(/^#shifts/.test(location.hash)) try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} }
+  }
+  function sheet(title,html){ q("#shShT").textContent=title; q("#shShB").innerHTML=html; var s=q("#shSheet"); s.classList.add("open"); s.setAttribute("aria-hidden","false"); }
+  function closeSheet(){ var s=q("#shSheet"); s.classList.remove("open"); s.setAttribute("aria-hidden","true"); }
+
+  /* כיסוי ערבים: list = [{name,role,cells}] */
+  function coverage(list){
+    var out=[];
+    for(var d=0;d<5;d++){
+      var o={store:[],center:[]};
+      list.forEach(function(e){ if((e.role==="store"||e.role==="center")&&isEve(e.cells&&e.cells[d])) o[e.role].push(e.name); });
+      out.push(o);
+    }
+    return out;
+  }
+  function covHTML(cov){
+    var h='<div class="sh-cov"><div class="h"></div><div class="h">חנות</div><div class="h">מוקד</div>';
+    cov.forEach(function(o,d){
+      h+='<div class="d">'+DAYS[d]+'</div>';
+      ["store","center"].forEach(function(r){
+        var n=o[r]; h+='<div class="c'+(n.length?'':' bad')+'">'+(n.length?esc(n.join(", ")):"חסר!")+'</div>';
+      });
+    });
+    return h+'</div>';
+  }
+  function sortEmps(list){ return list.slice().sort(function(a,b){ return (RORD.indexOf(a.role)-RORD.indexOf(b.role))||((a.sort||0)-(b.sort||0))||String(a.name).localeCompare(b.name,"he"); }); }
+
+  /* טבלה מלאה (תצוגה לעובדים) */
+  function fullTable(ws,emps,sched){
+    var h='<div style="overflow:auto"><table class="sh-full"><thead><tr><th></th>';
+    for(var d=0;d<6;d++) h+='<th>'+DAYS[d]+'<br><small style="color:#98A0AB">'+dm(ws,d)+'</small></th>';
+    h+='</tr></thead><tbody>';
+    var cur="";
+    sortEmps(emps).forEach(function(e){
+      var cells=sched[e.id]; if(!cells) return;
+      if(e.role!==cur){ cur=e.role; h+='<tr><td colspan="7" style="text-align:right;font-weight:800;background:#F4F3EE">'+ROLES[e.role]+'</td></tr>'; }
+      h+='<tr><th>'+esc(e.name)+'</th>'; for(var d=0;d<6;d++) h+='<td>'+chip(cells[d],d)+'</td>'; h+='</tr>';
+    });
+    return h+'</tbody></table></div>';
+  }
+
+  /* ====================================================================
+     צד העובד
+     ==================================================================== */
+  var E={code:null,data:null,days:null,sent:null,board:null,timer:null};
+  function blankDays(){ var a=[]; for(var i=0;i<6;i++) a.push({c:null,p:"prefer",r:"",f:"",t:""}); return a; }
+  function draftKey(){ return "etz_sh_draft_"+E.data.info.week+"_"+E.data.emp.id; }
+  function saveDraft(){ try{ localStorage.setItem(draftKey(),JSON.stringify(E.days)); }catch(e){} }
+  function isDirty(){ return JSON.stringify(E.days)!==E.sent; }
+
+  function openEmp(){
+    openOv("shOv");
+    var c=null; try{ c=localStorage.getItem(LSK); }catch(e){}
+    if(c) login(c,true); else renderLogin("");
+  }
+  function renderLogin(err){
+    q("#shOut").style.display="none"; q("#shSubBar").classList.remove("on");
+    q("#shBody").innerHTML='<div class="sh-card" style="margin-top:30px;text-align:center"><div style="font-size:42px">🗓️</div><h4 style="font-size:19px">כניסה לסידור עבודה</h4><p class="sh-mut" style="margin-bottom:14px">הזן את הקוד האישי שקיבלת מהמנהל</p>'+
+      '<input id="shCode" class="sh-in sh-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••">'+
+      '<p style="color:#D7483B;font-weight:700;min-height:20px;margin:8px 0">'+esc(err||"")+'</p><button type="button" class="sh-btn pri" id="shLogin" style="width:100%;padding:13px">כניסה</button></div>';
+    setTimeout(function(){ var i=q("#shCode"); if(i) i.focus(); },80);
+  }
+  async function login(code,silent){
+    code=String(code||"").trim(); if(!code) return;
+    if(!silent) q("#shBody").insertAdjacentHTML("beforeend",'<p class="sh-mut" style="text-align:center" id="shLd">בודק…</p>');
+    else q("#shBody").innerHTML='<p class="sh-mut" style="text-align:center;margin-top:40px">טוען…</p>';
+    try{
+      var d=await rpc("sh_login",{p_code:code});
+      E.code=code; E.data=d; try{ localStorage.setItem(LSK,code); }catch(e){}
+      E.sent=JSON.stringify(d.mine||blankDays());
+      var loc=null; try{ loc=JSON.parse(localStorage.getItem(draftKey())||"null"); }catch(e){}
+      E.days=(loc&&loc.length===6&&d.info.open)?loc:(d.mine?clone(d.mine):blankDays());
+      q("#shOut").style.display="";
+      renderEmp(); loadBoard(); startPoll();
+    }catch(e){
+      if(/קוד לא מוכר/.test(e.message)){ try{ localStorage.removeItem(LSK); }catch(_){} renderLogin(e.message); }
+      else renderLogin(e.message||"שגיאת תקשורת");
+    }
+  }
+  function logout(){ try{ localStorage.removeItem(LSK); }catch(e){} E.code=null; E.data=null; stopPoll(); renderLogin(""); }
+  function startPoll(){ stopPoll(); E.timer=setInterval(function(){ if(!document.hidden&&q("#shOv").classList.contains("open")) loadBoard(); },45000); }
+  function stopPoll(){ if(E.timer){ clearInterval(E.timer); E.timer=null; } }
+  async function loadBoard(){
+    if(!E.code) return;
+    try{ E.board=await rpc("sh_board",{p_code:E.code}); var b=q("#shBoard"); if(b) b.innerHTML=boardInner(); }catch(e){}
+  }
+  function boardInner(){
+    if(!E.board) return '<p class="sh-mut">טוען…</p>';
+    var me=E.data.emp, list=E.board.rows.map(function(r){
+      var cells=r.days?r.days.map(function(x){ return {s:x.c,f:x.f,t:x.t}; }):null;
+      if(r.name===me.name&&!me.fixed) cells=E.days.map(function(x){ return {s:x.c,f:x.f,t:x.t}; });
+      return {name:r.name,role:r.role,cells:cells};
+    });
+    var miss=list.filter(function(r){ return (r.role==="store"||r.role==="center")&&!r.cells; }).map(function(r){ return first(r.name); });
+    return covHTML(coverage(list))+(miss.length?'<p class="sh-mut" style="margin-top:8px">עוד לא הגישו: '+esc(miss.join(", "))+'</p>':'');
+  }
+  function statusHTML(info){
+    var o=info.open;
+    var txt=o?("ההגשה פתוחה עד "+(info.mode==="open"?"שהמנהל יסגור":"שבת "+fmtTs(info.closes_at).split(" ")[1])):(info.now<info.opens_at?"ההגשה תיפתח ברביעי ב־"+fmtTs(info.opens_at).split(" ")[1]:"ההגשה נסגרה");
+    return '<span class="sh-pill '+(o?"ok":"warn")+'">'+esc(txt)+'</span>';
+  }
+  function renderEmp(){
+    var d=E.data, me=d.emp, info=d.info, ws=info.week, h="";
+    h+='<div class="sh-card"><h4>שלום '+esc(first(me.name))+' 👋</h4><p class="sh-mut">'+ROLES[me.role]+'</p></div>';
+    (d.published||[]).forEach(function(p){
+      var mine=p.schedule&&p.schedule[me.id];
+      h+='<div class="sh-card"><h4>הסידור שלי · '+esc(rangeTxt(p.week))+'</h4>';
+      if(mine){ h+='<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px;text-align:center;font-size:12px">';
+        for(var i=0;i<6;i++) h+='<div><div style="font-weight:800;color:#5C6672">'+DAYS[i]+'</div><div style="color:#98A0AB">'+dm(p.week,i)+'</div><div style="margin-top:4px">'+chip(mine[i],i)+'</div></div>';
+        h+='</div>'; }
+      else h+='<p class="sh-mut">אינך משובץ בסידור הזה.</p>';
+      h+='<div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="sh-btn" data-full="'+p.week+'" style="flex:1">לסידור המלא</button><button type="button" class="sh-btn" data-img="'+p.week+'" style="flex:1">שמירה כתמונה</button></div></div>';
+    });
+    h+='<div class="sh-card"><h4>בקשות לשבוע '+esc(rangeTxt(ws))+'</h4>'+statusHTML(info)+'</div>';
+    if(me.fixed){
+      h+='<div class="sh-card"><p class="sh-mut">אתה בתבנית קבועה. אין צורך להגיש בקשות. לשינוי, פנה למנהל.</p></div>';
+    }else{
+      var ro=!info.open;
+      if(ro&&!d.mine) h+='<div class="sh-card"><p class="sh-mut">'+(info.now<info.opens_at?"הטופס ייפתח במועד ההגשה.":"לא הוגשו בקשות לשבוע הזה.")+'</p></div>';
+      else{
+        var nm=E.days.filter(function(x){ return x.p==="must"; }).length;
+        h+='<div class="sh-mut" style="margin:4px 4px 10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>לכל יום: משמרת ודירוג.</span><span class="sh-pill '+(nm>=2?"warn":"")+'">"חייב": '+nm+' מתוך 2</span></div>';
+        if(!ro) h+='<div class="sh-acts"><button type="button" class="sh-btn" data-fill="morning">הכול בוקר</button><button type="button" class="sh-btn" data-fill="evening">הכול ערב</button></div>';
+        h+='<div id="shDays">';
+        for(var i=0;i<6;i++) h+=dayHTML(i,ro);
+        h+='</div>';
+      }
+    }
+    h+='<div class="sh-card"><h4>מצב משמרות הערב</h4><p class="sh-mut" style="margin-bottom:10px">בכל ערב צריך לפחות איש מכירות חנות אחד ואיש מוקד אחד. כפולה נחשבת ערב.</p><div id="shBoard">'+boardInner()+'</div></div>';
+    q("#shBody").innerHTML=h;
+    updSubBar();
+  }
+  function needReason(x){ return x.p==="must"||x.c==="other"||x.c==="off"; }
+  function dayHTML(i,ro){
+    var x=E.days[i], ws=E.data.info.week, ch=i===5?CH_FR:CH_WD, h='<div class="sh-day" id="shD'+i+'"><div class="sh-dh"><b>'+DAYS[i]+'</b><span>'+dm(ws,i)+(i===5?" · "+ltr(SHH.work):"")+'</span></div><div class="sh-seg">';
+    ch.forEach(function(c){ h+='<button type="button" data-d="'+i+'" data-c="'+c+'" class="'+(x.c===c?"on":"")+'"'+(ro?" disabled":"")+'>'+(i===5&&c==="work"?"עובד":SHL[c])+'</button>'; });
+    h+='</div>';
+    if(x.c==="other") h+='<div class="sh-hrs">משעה <input type="time" data-d="'+i+'" data-k="f" value="'+esc(x.f||"")+'"'+(ro?" disabled":"")+'> עד <input type="time" data-d="'+i+'" data-k="t" value="'+esc(x.t||"")+'"'+(ro?" disabled":"")+'></div>';
+    if(x.c){
+      h+='<div class="sh-seg pri">';
+      ["prefer","important","must"].forEach(function(p){ h+='<button type="button" data-d="'+i+'" data-p="'+p+'" class="'+(x.p===p?"on":"")+'"'+(ro?" disabled":"")+'>'+PRI[p]+'</button>'; });
+      h+='</div>';
+      if(needReason(x)){
+        var ph=x.p==="must"?"למה חייב? (חובה)":x.c==="off"?"סיבת החופש (חובה)":"פרט את השעות והסיבה (חובה)";
+        h+='<div class="sh-rs"><textarea class="sh-in" rows="1" data-d="'+i+'" data-k="r" placeholder="'+ph+'"'+(ro?" disabled":"")+'>'+esc(x.r||"")+'</textarea></div>';
+      }
+    }
+    return h+'</div>';
+  }
+  function rerDay(i){ var el=q("#shD"+i); if(el) el.outerHTML=dayHTML(i,!E.data.info.open); }
+  function updSubBar(){
+    var bar=q("#shSubBar"), d=E.data;
+    if(!d||d.emp.fixed||!d.info.open){ bar.classList.remove("on"); return; }
+    bar.classList.add("on");
+    var dirty=isDirty();
+    q("#shSubSt").innerHTML=dirty?'<span style="color:#B26A12">יש שינויים שלא נשלחו</span>':(d.mine?'<span style="color:#075E54">✓ הבקשות נשלחו. אפשר לעדכן עד הנעילה.</span>':"עוד לא שלחת בקשות");
+    q("#shSubmit").textContent=d.mine?"עדכון הבקשות":"שליחת הבקשות";
+  }
+  function validate(){
+    var errs=[];
+    E.days.forEach(function(x,i){
+      if(!x.c) errs.push([i,"לא נבחרה משמרת"]);
+      else if(x.c==="other"&&(!/^\d\d:\d\d$/.test(x.f||"")||!/^\d\d:\d\d$/.test(x.t||"")||x.f>=x.t)) errs.push([i,"חסרות שעות"]);
+      else if(needReason(x)&&!String(x.r||"").trim()) errs.push([i,"חסר נימוק"]);
+    });
+    if(E.days.filter(function(x){ return x.p==="must"; }).length>2) errs.push([0,'אפשר "חייב" עד פעמיים']);
+    return errs;
+  }
+  async function submit(){
+    document.querySelectorAll(".sh-day.err").forEach(function(x){ x.classList.remove("err"); });
+    var errs=validate();
+    if(errs.length){
+      errs.forEach(function(e){ var el=q("#shD"+e[0]); if(el) el.classList.add("err"); });
+      var el=q("#shD"+errs[0][0]); if(el) el.scrollIntoView({behavior:"smooth",block:"center"});
+      tst("יום "+DAYS[errs[0][0]]+": "+errs[0][1]); return;
+    }
+    var b=q("#shSubmit"); b.disabled=true; b.textContent="שולח…";
+    var days=E.days.map(function(x){ var o={c:x.c,p:x.p||"prefer"}; if(String(x.r||"").trim()) o.r=String(x.r).trim(); if(x.c==="other"){ o.f=x.f; o.t=x.t; } return o; });
+    try{
+      await rpc("sh_submit",{p_code:E.code,p_days:days});
+      E.days=clone(days).map(function(o){ return {c:o.c,p:o.p,r:o.r||"",f:o.f||"",t:o.t||""}; });
+      E.data.mine=days; E.sent=JSON.stringify(E.days); saveDraft();
+      tst("✅ הבקשות נשלחו"); loadBoard();
+    }catch(e){ tst(e.message); }
+    b.disabled=false; updSubBar();
+  }
+
+  q("#shBody").addEventListener("click",function(ev){
+    var t=ev.target.closest("button"); if(!t) return;
+    if(t.id==="shLogin"){ login(q("#shCode").value,false); return; }
+    if(t.dataset.full){ var p=(E.data.published||[]).filter(function(x){ return x.week===t.dataset.full; })[0]; if(p) sheet("סידור "+rangeTxt(p.week),fullTable(p.week,E.data.employees,p.schedule)); return; }
+    if(t.dataset.img){ var p2=(E.data.published||[]).filter(function(x){ return x.week===t.dataset.img; })[0]; if(p2) exportImage(p2.week,E.data.employees,p2.schedule,p2.published_at); return; }
+    if(t.dataset.fill){ E.days.forEach(function(x,i){ if(i<5){ x.c=t.dataset.fill; if(x.p==="must"&&!x.r) x.p="prefer"; } else if(!x.c) x.c="work"; }); saveDraft(); renderEmp(); return; }
+    var i=+t.dataset.d; if(isNaN(i)) return;
+    var x=E.days[i];
+    if(t.dataset.c){ x.c=t.dataset.c; if(x.c!=="other"){ x.f=""; x.t=""; } }
+    if(t.dataset.p){
+      if(t.dataset.p==="must"&&x.p!=="must"&&E.days.filter(function(y){ return y.p==="must"; }).length>=2){ tst('אפשר לסמן "חייב" עד פעמיים בשבוע'); return; }
+      x.p=t.dataset.p;
+    }
+    saveDraft(); rerDay(i); updSubBar();
+    renderMustCount();
+    if(t.dataset.p==="must"||t.dataset.c==="other"||t.dataset.c==="off"){ var ta=q('#shD'+i+' textarea'); if(ta&&!ta.value) ta.focus(); }
+    var bd=q("#shBoard"); if(bd&&t.dataset.c) bd.innerHTML=boardInner();
+  });
+  function renderMustCount(){
+    var nm=E.days.filter(function(x){ return x.p==="must"; }).length, pills=document.querySelectorAll("#shBody .sh-pill");
+    pills.forEach(function(p){ if(/חייב/.test(p.textContent)){ p.textContent='"חייב": '+nm+' מתוך 2'; p.classList.toggle("warn",nm>=2); } });
+  }
+  q("#shBody").addEventListener("input",function(ev){
+    var t=ev.target, i=+t.dataset.d; if(isNaN(i)||!t.dataset.k) return;
+    E.days[i][t.dataset.k]=t.value; saveDraft(); updSubBar();
+    if(t.dataset.k==="t"){ var bd=q("#shBoard"); if(bd) bd.innerHTML=boardInner(); }
+  });
+  q("#shBody").addEventListener("keydown",function(ev){ if(ev.target.id==="shCode"&&ev.key==="Enter") login(ev.target.value,false); });
+  q("#shSubmit").addEventListener("click",submit);
+  q("#shOut").addEventListener("click",function(){ if(confirm("להתנתק מהסידור במכשיר הזה?")) logout(); });
+
+  /* ====================================================================
+     צד המנהל
+     ==================================================================== */
+  var A={week:null,target:null,thisWeek:null,info:null,emps:[],act:[],subs:{},row:null,grid:{},dirty:false,tab:"grid",alts:null,cell:null};
+  function pin(){ return typeof ADMIN_PIN!=="undefined"?ADMIN_PIN:""; }
+  function adm(action,data){ return rpc("sh_admin",{p_pin:pin(),p_action:action,p_data:data||{}}); }
+  function empById(id){ return A.emps.filter(function(e){ return e.id===id; })[0]; }
+  function reqOf(id,d){ var s=A.subs[id]; return s&&s.days?s.days[d]:null; }
+  function prio(id,d){ var e=empById(id); if(e&&e.fixed) return "none"; var r=reqOf(id,d); return r?(r.p||"prefer"):"none"; }
+
+  function openAdm(){
+    var go=function(){ openOv("shAdm"); loadAdm(null); };
+    if(typeof requireAdmin==="function") requireAdmin(go); else go();
+  }
+  async function loadAdm(week){
+    q("#shAdmBody").innerHTML='<p class="sh-mut" style="text-align:center;margin-top:40px">טוען…</p>';
+    try{
+      var d=await adm("state",{week:week});
+      A.target=d.target; A.thisWeek=d.this_week; A.info=d.info; A.week=d.info.week;
+      A.emps=d.employees||[]; A.act=sortEmps(A.emps.filter(function(e){ return e.active; }));
+      A.subs={}; (d.subs||[]).forEach(function(s){ A.subs[s.emp_id]=s; });
+      A.row=d.week||null; A.dirty=false; A.alts=null;
+      A.grid=baseGrid();
+      if(A.row&&A.row.draft){ Object.keys(A.row.draft).forEach(function(k){ if(A.grid[k]) A.grid[k]=A.row.draft[k]; }); }
+      renderAdm();
+    }catch(e){ q("#shAdmBody").innerHTML='<div class="sh-alert bad">'+esc(e.message)+(/sh_admin|function/.test(e.message)?"<br>נראה שקובץ ה־SQL עוד לא הורץ ב־Supabase.":"")+'</div>'; }
+  }
+  function baseRow(e){
+    if(e.fixed&&e.fixed.length===6) return e.fixed.map(function(s){ return {s:s}; });
+    var s=A.subs[e.id];
+    if(s&&s.days) return s.days.map(function(x){ var c={s:x.c}; if(x.c==="other"){ c.f=x.f; c.t=x.t; } return c; });
+    var r=[]; for(var i=0;i<6;i++) r.push({s:i===5?"work":"morning",def:1}); return r;
+  }
+  function baseGrid(){ var g={}; A.act.forEach(function(e){ g[e.id]=baseRow(e); }); return g; }
+  function listFrom(g){ return A.act.map(function(e){ return {name:e.name,role:e.role,cells:g[e.id]}; }); }
+  function evaluate(g){
+    var cov=coverage(listFrom(g)), fails=[], br={must:[],important:[],prefer:[]};
+    cov.forEach(function(o,d){ ["store","center"].forEach(function(r){ if(!o[r].length) fails.push({d:d,role:r}); }); });
+    A.act.forEach(function(e){ if(e.fixed) return; for(var d=0;d<6;d++){ var r=reqOf(e.id,d); if(r&&differs(g[e.id][d],r)) br[r.p||"prefer"].push({e:e,d:d,r:r}); } });
+    return {cov:cov,fails:fails,br:br};
+  }
+  function setDirty(){ A.dirty=true; }
+
+  function renderAdm(){
+    var ws=A.week, ev=evaluate(A.grid), h="";
+    var subN=A.act.filter(function(e){ return !e.fixed&&A.subs[e.id]; }).length, totN=A.act.filter(function(e){ return !e.fixed; }).length;
+    h+='<div class="sh-wk"><button type="button" data-wk="-7" aria-label="שבוע קודם">›</button><b>'+esc(rangeTxt(ws))+(ws===A.target?" · השבוע הבא":ws===A.thisWeek?" · השבוע":"")+'</b><button type="button" data-wk="7" aria-label="שבוע הבא">‹</button></div>';
+    h+='<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:12px">'+statusHTML(A.info)+
+      '<span class="sh-pill '+(subN===totN?"ok":"")+'">הגישו '+subN+' מתוך '+totN+'</span>'+
+      (A.row&&A.row.published_at?'<span class="sh-pill ok">פורסם '+esc(fmtAt(A.row.published_at))+'</span>':'<span class="sh-pill">לא פורסם</span>')+
+      (A.dirty?'<span class="sh-pill warn">שינויים לא שמורים</span>':'')+'</div>';
+    h+='<div class="sh-tabs">'+[["grid","סידור"],["req","בקשות"],["emp","עובדים"],["send","שליחה"]].map(function(t){ return '<button type="button" data-tab="'+t[0]+'" class="'+(A.tab===t[0]?"on":"")+'">'+t[1]+'</button>'; }).join("")+'</div>';
+    if(A.tab==="grid") h+=gridTab(ev);
+    else if(A.tab==="req") h+=reqTab();
+    else if(A.tab==="emp") h+=empTab();
+    else h+=sendTab();
+    q("#shAdmBody").innerHTML=h;
+  }
+  function alertsHTML(ev){
+    var h="";
+    if(ev.fails.length) h+='<div class="sh-alert bad"><b>חסר כיסוי בערב:</b><br>'+ev.fails.map(function(f){ return DAYS[f.d]+" — "+ROLES[f.role]; }).join("<br>")+'</div>';
+    else h+='<div class="sh-alert ok">✓ כל הערבים עומדים במינימום.</div>';
+    if(ev.br.must.length) h+='<div class="sh-alert bad"><b>בקשות "חייב" שלא כובדו:</b><br>'+ev.br.must.map(function(b){ return esc(b.e.name)+" · "+DAYS[b.d]+": "+esc(reqTxt(b.r,b.d))+(b.r.r?" ("+esc(b.r.r)+")":""); }).join("<br>")+'</div>';
+    if(ev.br.important.length) h+='<div class="sh-alert warn"><b>בקשות "חשוב לי" שלא כובדו:</b> '+ev.br.important.length+'</div>';
+    var miss=A.act.filter(function(e){ return !e.fixed&&!A.subs[e.id]; });
+    if(miss.length) h+='<div class="sh-alert warn">עוד לא הגישו: '+esc(miss.map(function(e){ return e.name; }).join(", "))+'. בינתיים הם מופיעים כבוקר במסגרת מקווקוות.</div>';
+    return h;
+  }
+  function gridTab(ev){
+    var ws=A.week, h=alertsHTML(ev);
+    h+='<div class="sh-acts"><button type="button" class="sh-btn" data-act="alts">💡 חלופות חכמות</button><button type="button" class="sh-btn ai" data-act="ai">✨ חלופות AI</button></div>';
+    h+='<div class="sh-tw"><table class="sh-t"><thead><tr><th>עובד</th>';
+    for(var d=0;d<6;d++) h+='<th>'+DAYS[d]+'<small>'+dm(ws,d)+'</small></th>';
+    h+='</tr></thead><tbody>';
+    var cur="";
+    A.act.forEach(function(e){
+      if(e.role!==cur){ cur=e.role; h+='<tr class="grp g-'+e.role+'"><td colspan="7">'+ROLES[e.role]+'</td></tr>'; }
+      h+='<tr><th>'+esc(e.name)+(e.fixed?' <span style="color:#98A0AB;font-weight:600;font-size:11px">קבוע</span>':'')+'</th>';
+      for(var d=0;d<6;d++){
+        var c=A.grid[e.id][d], r=e.fixed?null:reqOf(e.id,d), bd="";
+        if(r&&differs(c,r)) bd='<i class="sh-bd '+(r.p||"prefer")+'">!</i>';
+        h+='<td class="cl'+(c&&c.def?" def":"")+'" data-e="'+e.id+'" data-d="'+d+'">'+chip(c,d)+bd+'</td>';
+      }
+      h+='</tr>';
+    });
+    ["store","center"].forEach(function(r){
+      h+='<tr class="cov"><th>ערב · '+(r==="store"?"חנות":"מוקד")+'</th>';
+      for(var d=0;d<6;d++){ if(d===5){ h+='<td></td>'; continue; } var n=ev.cov[d][r].length; h+='<td class="'+(n?"ok":"bad")+'">'+n+'</td>'; }
+      h+='</tr>';
+    });
+    h+='</tbody></table></div>';
+    h+='<p class="sh-mut" style="margin:-4px 4px 12px">לחיצה על משבצת לעריכה. עיגול "!" = הסידור שונה מהבקשה. אדום חייב, כתום חשוב, אפור מעדיף.</p>';
+    h+='<div class="sh-acts"><button type="button" class="sh-btn" data-act="rebuild">↺ בנה מחדש מהבקשות</button><button type="button" class="sh-btn" data-act="save">💾 שמור טיוטה</button></div>';
+    h+='<div class="sh-acts"><button type="button" class="sh-btn" data-act="img">🖼 ייצוא תמונה</button><button type="button" class="sh-btn pri" data-act="publish">📣 פרסום לעובדים</button></div>';
+    if(A.row&&A.row.published_at) h+='<div class="sh-acts"><button type="button" class="sh-btn dng" data-act="unpublish">ביטול פרסום</button></div>';
+    return h;
+  }
+  function reqTab(){
+    var h="";
+    A.act.filter(function(e){ return !e.fixed; }).forEach(function(e){
+      var s=A.subs[e.id];
+      h+='<div class="sh-card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="flex:1;font-size:15.5px">'+esc(e.name)+'</b><span class="sh-pill">'+ROLES[e.role]+'</span>'+(s?'<span class="sh-pill ok">'+esc(fmtAt(s.at))+'</span>':'<span class="sh-pill warn">לא הגיש</span>')+'</div>';
+      if(s) s.days.forEach(function(x,d){
+        h+='<div class="sh-rq"><span class="dn">'+DAYS[d]+'</span><div style="flex:1">'+chip({s:x.c,f:x.f,t:x.t},d)+' <span class="sh-pr '+(x.p||"prefer")+'">'+PRI[x.p||"prefer"]+'</span>'+(x.r?'<div class="why">'+esc(x.r)+'</div>':'')+'</div></div>';
+      });
+      h+='</div>';
+    });
+    return h||'<p class="sh-mut">אין עובדים שמגישים.</p>';
+  }
+  function empTab(){
+    var h='<div class="sh-acts"><button type="button" class="sh-btn pri" data-emp="new">+ הוספת עובד</button></div>';
+    RORD.forEach(function(r){
+      var l=sortEmps(A.emps.filter(function(e){ return e.role===r&&e.active; })); if(!l.length) return;
+      h+='<div class="sh-card"><h4>'+ROLES[r]+'</h4>';
+      l.forEach(function(e){ h+='<div class="sh-er" data-emp="'+e.id+'"><b>'+esc(e.name)+'</b>'+(e.fixed?'<span class="sh-pill">קבוע</span>':'')+'<span class="sh-pill">קוד '+ltr(e.code)+'</span><span style="color:#98A0AB">‹</span></div>'; });
+      h+='</div>';
+    });
+    var off=A.emps.filter(function(e){ return !e.active; });
+    if(off.length){ h+='<div class="sh-card"><h4>הוסרו מהסידור</h4>'; off.forEach(function(e){ h+='<div class="sh-er off" data-emp="'+e.id+'"><b>'+esc(e.name)+'</b><span class="sh-pill">'+ROLES[e.role]+'</span></div>'; }); h+='</div>'; }
+    return h;
+  }
+  function appLink(){ return location.origin+location.pathname+"#shifts"; }
+  function groupMsg(){ return "🗓️ הגשת בקשות לסידור עבודה\nשבוע "+rangeTxt(A.target)+"\nההגשה פתוחה מרביעי 09:00 עד שבת 18:00.\nנכנסים עם הקוד האישי:\n"+appLink(); }
+  function sendTab(){
+    var h='<div class="sh-card"><h4>קישור לקבוצה</h4><p class="sh-mut" style="margin-bottom:8px">העובדים נכנסים עם הקוד האישי שלהם. את הקודים רואים בלשונית "עובדים".</p>'+
+      '<div class="sh-in" style="direction:ltr;font-size:13.5px;word-break:break-all;background:#F7F6F2">'+esc(appLink())+'</div>'+
+      '<div class="sh-acts" style="margin-top:10px;margin-bottom:0"><button type="button" class="sh-btn" data-act="copy">העתקת הודעה</button><button type="button" class="sh-btn pri" data-act="wa">שליחה בוואטסאפ</button></div></div>';
+    if(A.week===A.target){
+      var m=A.info.mode;
+      h+='<div class="sh-card"><h4>פתיחת ההגשה לשבוע הזה</h4><p class="sh-mut" style="margin-bottom:10px">אוטומטי: נפתח ברביעי 09:00 ונסגר בשבת 18:00.</p><div class="sh-seg">'+
+        [["auto","אוטומטי"],["open","פתוח עכשיו"],["closed","סגור"]].map(function(o){ return '<button type="button" data-mode="'+o[0]+'" class="'+(m===o[0]?"on":"")+'">'+o[1]+'</button>'; }).join("")+'</div></div>';
+    }else h+='<div class="sh-card"><p class="sh-mut">פתיחה וסגירה ידנית זמינות רק לשבוע הבא ('+esc(rangeTxt(A.target))+').</p></div>';
+    return h;
+  }
+
+  /* ---------- עריכת משבצת ---------- */
+  function openCell(id,d){
+    var e=empById(id), c=A.grid[id][d], r=e.fixed?null:reqOf(id,d), ch=d===5?CH_FR:CH_WD;
+    A.cell={id:id,d:d};
+    var h='<div class="sh-alert '+(r&&r.p==="must"?"bad":r&&r.p==="important"?"warn":"ok")+'">';
+    if(e.fixed) h+="תבנית קבועה: "+esc(SHL[e.fixed[d]]||e.fixed[d]);
+    else if(r) h+='<b>הבקשה:</b> '+esc(reqTxt(r,d))+' · '+PRI[r.p||"prefer"]+(r.r?'<br>'+esc(r.r):'');
+    else h+="לא הגיש בקשה";
+    h+='</div><div class="sh-seg">';
+    ch.forEach(function(s){ h+='<button type="button" data-set="'+s+'" class="'+(c&&c.s===s?"on":"")+'">'+(d===5&&s==="work"?"עובד":SHL[s])+'</button>'; });
+    h+='</div><div class="sh-hrs" id="shCellHrs" style="display:'+(c&&c.s==="other"?"flex":"none")+'">משעה <input type="time" id="shCF" value="'+esc(c&&c.f||"")+'"> עד <input type="time" id="shCT" value="'+esc(c&&c.t||"")+'"><button type="button" class="sh-btn pri" data-set="other!">אישור</button></div>';
+    if(r&&differs(c,r)) h+='<div class="sh-acts" style="margin-top:12px"><button type="button" class="sh-btn" data-set="req">החזר לבקשה</button></div>';
+    sheet(e.name+" · "+DAYS[d]+" "+dm(A.week,d),h);
+  }
+  function setCell(v){
+    var id=A.cell.id, d=A.cell.d, nc;
+    if(v==="other"){ q("#shCellHrs").style.display="flex"; q("#shCF").focus(); return; }
+    if(v==="other!"){ var f=q("#shCF").value, t=q("#shCT").value; if(!f||!t||f>=t){ tst("שעות לא תקינות"); return; } nc={s:"other",f:f,t:t}; }
+    else if(v==="req"){ var r=reqOf(id,d); nc={s:r.c}; if(r.c==="other"){ nc.f=r.f; nc.t=r.t; } }
+    else nc={s:v};
+    A.grid[id][d]=nc; setDirty(); closeSheet(); renderAdm();
+  }
+
+  /* ---------- עובד: עריכה ---------- */
+  function openEmpEdit(id){
+    var e=id==="new"?{id:"",name:"",role:"store",code:"",fixed:null,active:true}:empById(id);
+    var fx=e.fixed||["morning","morning","morning","morning","morning","work"];
+    var h='<label class="sh-lbl">שם מלא</label><input class="sh-in" id="seName" value="'+esc(e.name)+'">'+
+      '<label class="sh-lbl">תפקיד</label><select class="sh-in" id="seRole">'+RORD.map(function(r){ return '<option value="'+r+'"'+(e.role===r?" selected":"")+'>'+ROLES[r]+'</option>'; }).join("")+'</select>'+
+      '<label class="sh-lbl">קוד כניסה (ריק = קוד אקראי)</label><input class="sh-in" id="seCode" inputmode="numeric" maxlength="6" style="direction:ltr;text-align:center;letter-spacing:4px" value="'+esc(e.code||"")+'">'+
+      '<label class="sh-lbl" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="seFix"'+(e.fixed?" checked":"")+'> תבנית קבועה (לא מגיש בקשות)</label>'+
+      '<div id="seFixBox" style="display:'+(e.fixed?"grid":"none")+';grid-template-columns:repeat(3,1fr);gap:6px">';
+    for(var d=0;d<6;d++){ var ch=d===5?CH_FR.filter(function(x){ return x!=="other"; }):CH_WD.filter(function(x){ return x!=="other"; });
+      h+='<div><div style="font-size:12px;font-weight:800;color:#5C6672">'+DAYS[d]+'</div><select class="sh-in" data-fx="'+d+'" style="padding:7px">'+ch.map(function(s){ return '<option value="'+s+'"'+(fx[d]===s?" selected":"")+'>'+(d===5&&s==="work"?"עובד":SHL[s])+'</option>'; }).join("")+'</select></div>'; }
+    h+='</div><div class="sh-acts" style="margin-top:14px"><button type="button" class="sh-btn pri" data-es="save">שמירה</button></div>';
+    if(e.id){
+      h+='<div class="sh-acts"><button type="button" class="sh-btn" data-es="wa">שליחת הקוד לעובד</button>'+(e.active?'<button type="button" class="sh-btn dng" data-es="off">הסרה מהסידור</button>':'<button type="button" class="sh-btn" data-es="on">החזרה לסידור</button>')+'</div>';
+    }
+    A.edit=e.id||"new";
+    sheet(e.id?"עריכת עובד":"עובד חדש",h);
+    q("#seFix").addEventListener("change",function(){ q("#seFixBox").style.display=this.checked?"grid":"none"; });
+  }
+  async function empAction(a){
+    var id=A.edit==="new"?"":A.edit, e=id?empById(id):null;
+    try{
+      if(a==="save"){
+        var name=q("#seName").value.trim(); if(!name){ tst("חסר שם"); return; }
+        var code=q("#seCode").value.trim(); if(code&&!/^\d{4,6}$/.test(code)){ tst("קוד: 4 עד 6 ספרות"); return; }
+        var fixed=null; if(q("#seFix").checked){ fixed=[]; document.querySelectorAll("[data-fx]").forEach(function(s){ fixed[+s.dataset.fx]=s.value; }); }
+        var r=await adm("emp_save",{id:id,name:name,role:q("#seRole").value,code:code,fixed:fixed});
+        tst(id?"נשמר":"העובד נוסף · קוד "+r.code);
+      }else if(a==="off"||a==="on"){
+        if(a==="off"&&!confirm("להסיר את "+e.name+" מהסידור? אפשר להחזיר אחר כך.")) return;
+        await adm("emp_active",{id:id,active:a==="on"});
+      }else if(a==="wa"){
+        var txt="שלום "+first(e.name)+",\nהקוד האישי שלך לסידור העבודה: "+e.code+"\n"+appLink();
+        window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank"); return;
+      }
+      closeSheet();
+      var keep=A.dirty?clone(A.grid):null, tab=A.tab;
+      await loadAdm(A.week); A.tab=tab;
+      if(keep){ Object.keys(keep).forEach(function(k){ if(A.grid[k]) A.grid[k]=keep[k]; }); A.dirty=true; }
+      renderAdm();
+    }catch(err){ tst(err.message); }
+  }
+
+  /* ---------- חלופות חכמות (בלי AI) ---------- */
+  function solve(strategy){
+    var g=clone(A.grid), changes=[], used={}, unresolved=[];
+    var cands=function(d,role){ return A.act.filter(function(e){ return e.role===role&&!e.fixed&&!isEve(g[e.id][d]); }); };
+    var haveN=function(d,role){ return A.act.filter(function(e){ return e.role===role&&isEve(g[e.id][d]); }).length; };
+    var need=[]; for(var d=0;d<5;d++){ need.push({d:d,role:"store"}); need.push({d:d,role:"center"}); }
+    need.sort(function(a,b){ return cands(a.d,a.role).length-cands(b.d,b.role).length; });
+    need.forEach(function(n){
+      var target=strategy==="strong"?2:1, have=haveN(n.d,n.role);
+      while(have<target){
+        var best=null;
+        cands(n.d,n.role).forEach(function(e){
+          var c=g[e.id][n.d], p=prio(e.id,n.d), base=PCOST[p];
+          var opts=[{to:"evening",cost:base+(c.s==="off"?80:0)+(c.s==="other"?5:0)}];
+          if(c.s!=="off") opts.push({to:"double",cost:base*0.5+12});
+          opts.forEach(function(o){
+            var cost=o.cost;
+            if(strategy==="fair"||strategy==="strong") cost+=30*Math.pow(used[e.id]||0,2);
+            if(strategy==="double") cost+=(o.to==="evening"?60:-6);
+            if(strategy==="strong"&&have>=1&&(p==="important"||p==="must"||c.s==="off")) cost=Infinity;
+            if(!best||cost<best.cost) best={e:e,to:o.to,cost:cost,from:c,p:p};
+          });
+        });
+        if(!best||best.cost===Infinity){ if(have<1) unresolved.push(n); break; }
+        g[best.e.id][n.d]={s:best.to};
+        changes.push({id:best.e.id,name:best.e.name,d:n.d,from:best.from,to:{s:best.to},p:best.p});
+        used[best.e.id]=(used[best.e.id]||0)+1; have++;
+      }
+    });
+    changes.sort(function(a,b){ return a.d-b.d; });
+    return {grid:g,changes:changes,unresolved:unresolved};
+  }
+  function showAlts(list,title){
+    A.alts=list;
+    var h="";
+    if(!list.length) h='<div class="sh-alert ok">הסידור הנוכחי כבר עומד בכל התנאים. אין צורך בשינוי.</div>';
+    list.forEach(function(a,i){
+      var ev=evaluate(a.grid);
+      h+='<div class="sh-alt"><h5>'+esc(a.title)+'</h5><p class="sh-mut">'+esc(a.desc||"")+'</p><ul>';
+      if(!a.changes.length) h+='<li>בלי שינויים</li>';
+      a.changes.forEach(function(c){ h+='<li><b>'+esc(c.name)+'</b> · '+DAYS[c.d]+': '+esc(cellTxt(c.from,c.d))+' ← '+esc(cellTxt(c.to,c.d))+(c.p&&c.p!=="none"?' <span class="sh-pr '+c.p+'">'+PRI[c.p]+'</span>':c.p==="none"?' <span class="sh-pr prefer">לא הגיש</span>':'')+(c.why?'<div class="sh-mut">'+esc(c.why)+'</div>':'')+'</li>'; });
+      h+='</ul>'+(ev.fails.length?'<div class="sh-alert bad">עדיין חסר: '+ev.fails.map(function(f){ return DAYS[f.d]+" "+(f.role==="store"?"חנות":"מוקד"); }).join(", ")+'</div>':'<div class="sh-alert ok">✓ עומד בתנאי הערב · נפגעו: חייב '+ev.br.must.length+' · חשוב '+ev.br.important.length+' · מעדיף '+ev.br.prefer.length+'</div>')+
+        '<button type="button" class="sh-btn pri" data-alt="'+i+'" style="width:100%">החלת החלופה</button></div>';
+    });
+    sheet(title,h);
+  }
+  function localAlts(){
+    var defs=[["min","מינימום פגיעה","הכי מעט פגיעה בבקשות. מעדיף להזיז מי שסימן \"מעדיף\" או לא הגיש."],
+              ["fair","פיזור הוגן","השינויים מתחלקים בין כמה עובדים, ולא נופלים על אותו אחד."],
+              ["double","שומר על הבוקר","מאריך בוקר לכפולה במקום להעביר לערב. העובד לא מאבד את הבוקר שביקש."],
+              ["strong","חיזוק ל־2 בערב","מוסיף איש שני בערב, רק כשזה פוגע ב\"מעדיף\" או במי שלא הגיש."]];
+    var seen={}, out=[];
+    defs.forEach(function(df){
+      var r=solve(df[0]); if(!r.changes.length) return;
+      var key=JSON.stringify(r.changes.map(function(c){ return [c.id,c.d,c.to.s]; })); if(seen[key]) return; seen[key]=1;
+      out.push({title:df[1],desc:df[2],grid:r.grid,changes:r.changes});
+    });
+    showAlts(out,"חלופות חכמות");
+  }
+
+  /* ---------- חלופות AI ---------- */
+  function openAI(){
+    sheet("חלופות AI",'<p class="sh-mut" style="margin-bottom:8px">ה־AI מקבל את כל הבקשות, הדירוגים והנימוקים, ומציע 3 סידורים שעומדים בתנאים.</p>'+
+      '<label class="sh-lbl">הנחיות נוספות (לא חובה)</label><textarea class="sh-in" id="shAiTxt" rows="3" placeholder="לדוגמה: שילה עשתה ערב בחמישי שעבר, שלא תהיה שוב. תעדיף 2 מוקד בראשון."></textarea>'+
+      '<button type="button" class="sh-btn ai" id="shAiGo" style="width:100%;margin-top:12px;padding:13px">בקשת 3 חלופות</button><p id="shAiSt" class="sh-mut" style="text-align:center;margin-top:10px"></p>');
+  }
+  async function runAI(){
+    var btn=q("#shAiGo"), st=q("#shAiSt"); btn.disabled=true; st.textContent="ה־AI בונה חלופות… (עד דקה)";
+    var payload={week:A.week,days:DAYS,rules:"ראשון עד חמישי: בכל ערב לפחות איש 'מכירות חנות' אחד ואיש 'מכירות מוקד' אחד. כפולה נחשבת ערב. עדיף 2 מכל סוג. בוקר 08:00-18:00, ערב 10:00-20:00, כפולה 08:00-20:00, שישי 08:00-12:00. מנהל ולוגיסטיקה לא נספרים.",
+      employees:A.act.map(function(e){ return {name:e.name,role:ROLES[e.role],fixed:!!e.fixed,
+        current:A.grid[e.id].map(function(c,d){ return cellTxt(c,d); }),
+        requests:e.fixed?null:(A.subs[e.id]?A.subs[e.id].days.map(function(x,d){ return {shift:reqTxt(x,d),priority:PRI[x.p||"prefer"],reason:x.r||""}; }):"לא הגיש")}; }),
+      instruction:(q("#shAiTxt").value||"").trim()};
+    try{
+      var r=await sb.functions.invoke("shifts-ai",{body:{pin:pin(),data:payload}});
+      if(r.error){ var dd=null; try{ dd=await r.error.context.json(); }catch(_){} throw new Error((dd&&dd.text)||"פונקציית ה־AI לא זמינה. ודא שהיא פורסה ב־Supabase."); }
+      var alts=(r.data&&r.data.alternatives)||[]; if(!alts.length) throw new Error((r.data&&r.data.text)||"לא התקבלו חלופות");
+      var byName={}; A.act.forEach(function(e){ byName[e.name]=e; });
+      var map={"בוקר":"morning","ערב":"evening","כפולה":"double","חופש":"off","אחר":"other","עובד":"work"};
+      var out=alts.map(function(a){
+        var g=clone(A.grid), ch=[];
+        (a.changes||[]).forEach(function(c){
+          var e=byName[c.name], d=+c.day, s=map[c.to]||c.to; if(!e||isNaN(d)||d<0||d>5||!SHL[s]) return;
+          var nc={s:s}; if(s==="other"){ if(!c.from_time||!c.to_time) return; nc.f=c.from_time; nc.t=c.to_time; }
+          var oc=g[e.id][d]; if(oc&&oc.s===nc.s&&oc.f===nc.f&&oc.t===nc.t) return; ch.push({id:e.id,name:e.name,d:d,from:g[e.id][d],to:nc,p:prio(e.id,d),why:c.why||""}); g[e.id][d]=nc;
+        });
+        return {title:a.title||"חלופה",desc:a.summary||"",grid:g,changes:ch};
+      });
+      showAlts(out,"חלופות AI");
+    }catch(e){ st.textContent=e.message; btn.disabled=false; }
+  }
+
+  /* ---------- פעולות ---------- */
+  async function act(a){
+    try{
+      if(a==="alts") localAlts();
+      else if(a==="ai") openAI();
+      else if(a==="rebuild"){ if(!confirm("לבנות את הסידור מחדש לפי הבקשות? שינויים ידניים יימחקו.")) return; A.grid=baseGrid(); setDirty(); renderAdm(); }
+      else if(a==="save"){ await adm("save_draft",{week:A.week,schedule:A.grid}); A.dirty=false; tst("הטיוטה נשמרה"); renderAdm(); }
+      else if(a==="publish"){
+        var ev=evaluate(A.grid);
+        if(ev.fails.length&&!confirm("יש ערבים בלי כיסוי מלא. לפרסם בכל זאת?")) return;
+        if(!confirm("לפרסם את הסידור לעובדים?")) return;
+        await adm("publish",{week:A.week,schedule:A.grid}); A.dirty=false;
+        A.row=A.row||{}; A.row.published_at=new Date().toISOString();
+        tst("✅ הסידור פורסם"); renderAdm();
+        if(typeof adminSendPush==="function"&&confirm("לשלוח לעובדים התראה שהסידור פורסם?")){
+          var t=q("#pushTitle"), b=q("#pushBody");
+          if(t&&b){ t.value="🗓️ סידור העבודה פורסם"; b.value="הסידור לשבוע "+rangeTxt(A.week)+" זמין באפליקציה."; adminSendPush(); }
+        }
+      }
+      else if(a==="unpublish"){ if(!confirm("לבטל את הפרסום? העובדים לא יראו את הסידור.")) return; await adm("unpublish",{week:A.week}); A.row.published_at=null; tst("הפרסום בוטל"); renderAdm(); }
+      else if(a==="img") exportImage(A.week,A.act,A.grid,null);
+      else if(a==="copy"){ try{ await navigator.clipboard.writeText(groupMsg()); tst("ההודעה הועתקה"); }catch(e){ prompt("העתק:",groupMsg()); } }
+      else if(a==="wa") window.open("https://wa.me/?text="+encodeURIComponent(groupMsg()),"_blank");
+    }catch(e){ tst(e.message); }
+  }
+  q("#shAdmBody").addEventListener("click",function(ev){
+    var cell=ev.target.closest("td.cl"); if(cell){ openCell(cell.dataset.e,+cell.dataset.d); return; }
+    var er=ev.target.closest("[data-emp]"); if(er){ openEmpEdit(er.dataset.emp); return; }
+    var t=ev.target.closest("button"); if(!t) return;
+    if(t.dataset.tab){ A.tab=t.dataset.tab; renderAdm(); return; }
+    if(t.dataset.wk){ if(A.dirty&&!confirm("יש שינויים שלא נשמרו. לעבור שבוע?")) return; loadAdm(isoAdd(A.week,+t.dataset.wk)); return; }
+    if(t.dataset.mode){ adm("mode",{week:A.week,mode:t.dataset.mode}).then(function(r){ A.info=r.info; renderAdm(); tst("עודכן"); }).catch(function(e){ tst(e.message); }); return; }
+    if(t.dataset.act) act(t.dataset.act);
+  });
+  q("#shAdmReload").addEventListener("click",function(){ if(A.dirty&&!confirm("יש שינויים שלא נשמרו. לרענן?")) return; loadAdm(A.week); });
+  q("#shShB").addEventListener("click",function(ev){
+    var t=ev.target.closest("button"); if(!t) return;
+    if(t.dataset.set){ setCell(t.dataset.set); return; }
+    if(t.dataset.es){ empAction(t.dataset.es); return; }
+    if(t.dataset.alt){ var a=A.alts[+t.dataset.alt]; A.grid=clone(a.grid); setDirty(); closeSheet(); A.tab="grid"; renderAdm(); tst("החלופה הוחלה. אל תשכח לשמור או לפרסם."); return; }
+    if(t.id==="shAiGo"){ runAI(); return; }
+    if(t.dataset.share){ shareImg(); return; }
+    if(t.dataset.dl){ dlImg(); return; }
+  });
+  document.addEventListener("click",function(ev){
+    var c=ev.target.closest("[data-shclose]"); if(c){ var id=c.dataset.shclose; if(id==="shAdm"&&A.dirty&&!confirm("יש שינויים שלא נשמרו. לצאת?")) return; closeOv(id); return; }
+    if(ev.target.closest("[data-shclosesheet]")||ev.target.id==="shSheet") closeSheet();
+  });
+
+  /* ====================================================================
+     ייצוא תמונה
+     ==================================================================== */
+  var IMG={blob:null,url:null,name:""};
+  function rr(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+  function tx(ctx,s,x,y,o){ ctx.save(); ctx.font=o.font; ctx.fillStyle=o.color||"#171D24"; ctx.direction=o.dir||"rtl"; ctx.textAlign=o.align||"right"; ctx.textBaseline="middle"; ctx.fillText(s,x,y); ctx.restore(); }
+  var PAL={morning:["#FFF3D6","#7A4D05"],evening:["#E7E9FB","#33389A"],double:["#DDF0EA","#075E54"],off:["#F0EFEA","#8A9099"],other:["#F3E6F7","#6E2B85"],work:["#E3EEF9","#1F4F80"]};
+  var GCOL={manager:"#5C6672",store:"#0B7D71",center:"#2F6FA8",logistics:"#B26A12"};
+  function loadImg(src){ return new Promise(function(res){ if(!src) return res(null); var i=new Image(); i.onload=function(){ res(i); }; i.onerror=function(){ res(null); }; i.src=src; }); }
+  async function exportImage(ws,emps,sched,pubAt){
+    try{ if(document.fonts){ await Promise.all([document.fonts.load('800 40px "Assistant"'),document.fonts.load('600 26px "Assistant"'),document.fonts.load('700 26px "Assistant"')]); } }catch(e){}
+    var lg=q(".brand-logo"), logo=await loadImg(lg&&lg.src);
+    var list=sortEmps(emps).filter(function(e){ return sched[e.id]; });
+    var groups=[]; list.forEach(function(e){ if(!groups.length||groups[groups.length-1].role!==e.role) groups.push({role:e.role,items:[]}); groups[groups.length-1].items.push(e); });
+    var F='"Assistant",-apple-system,"Segoe UI",Arial,sans-serif';
+    var W=1800, M=56, HEAD=230, NAMEW=330, COLW=(W-2*M-NAMEW)/6, THH=96, GH=56, RH=78, FOOT=150;
+    var H=HEAD+36+THH+groups.length*GH+list.length*RH+30+FOOT;
+    var cv=document.createElement("canvas"); cv.width=W; cv.height=H; var ctx=cv.getContext("2d");
+    ctx.fillStyle="#F4F3EE"; ctx.fillRect(0,0,W,H);
+    // כותרת
+    var gr=ctx.createLinearGradient(0,0,W,HEAD); gr.addColorStop(0,"#075E54"); gr.addColorStop(.55,"#0B7D71"); gr.addColorStop(1,"#0F9184");
+    ctx.fillStyle=gr; ctx.fillRect(0,0,W,HEAD);
+    ctx.save(); ctx.globalAlpha=.06; ctx.strokeStyle="#fff"; ctx.lineWidth=3; for(var k=-HEAD;k<W;k+=22){ ctx.beginPath(); ctx.moveTo(k,HEAD); ctx.lineTo(k+HEAD,0); ctx.stroke(); } ctx.restore();
+    var xr=W-M;
+    if(logo){ var lh=140, lw=logo.width*lh/logo.height; ctx.save(); ctx.shadowColor="rgba(0,0,0,.25)"; ctx.shadowBlur=12; ctx.drawImage(logo,xr-lw,(HEAD-lh)/2,lw,lh); ctx.restore(); xr-=lw+34; }
+    tx(ctx,"סידור עבודה שבועי",xr,HEAD/2-26,{font:"800 66px "+F,color:"#fff"});
+    tx(ctx,"עץ האורן · המרכז לכלי עבודה",xr,HEAD/2+38,{font:"600 30px "+F,color:"rgba(255,255,255,.85)"});
+    // תאריכים (משמאל)
+    var rt="שבוע "+rangeTxt(ws); ctx.font="800 34px "+F; var tw=ctx.measureText(rt).width+56;
+    ctx.fillStyle="rgba(255,255,255,.16)"; rr(ctx,M,HEAD/2-36,tw,72,36); ctx.fill(); ctx.strokeStyle="rgba(255,255,255,.35)"; ctx.lineWidth=2; ctx.stroke();
+    tx(ctx,rt,M+tw/2,HEAD/2+1,{font:"800 34px "+F,color:"#fff",align:"center"});
+    // כרטיס טבלה
+    var ty=HEAD+36, tH=THH+groups.length*GH+list.length*RH;
+    ctx.save(); ctx.shadowColor="rgba(16,42,38,.12)"; ctx.shadowBlur=30; ctx.shadowOffsetY=8; ctx.fillStyle="#fff"; rr(ctx,M,ty,W-2*M,tH,26); ctx.fill(); ctx.restore();
+    ctx.save(); rr(ctx,M,ty,W-2*M,tH,26); ctx.clip();
+    ctx.fillStyle="#F7F6F2"; ctx.fillRect(M,ty,W-2*M,THH);
+    var colX=function(d){ return W-M-NAMEW-COLW*(d+1); };
+    tx(ctx,"עובד",W-M-30,ty+THH/2,{font:"800 28px "+F,color:"#5C6672"});
+    for(var d=0;d<6;d++){ var cx=colX(d)+COLW/2; tx(ctx,DAYS[d],cx,ty+THH/2-16,{font:"800 30px "+F,align:"center"}); tx(ctx,dmy(ws,d),cx,ty+THH/2+20,{font:"600 22px "+F,color:"#98A0AB",align:"center",dir:"ltr"}); }
+    var y=ty+THH;
+    groups.forEach(function(g){
+      ctx.fillStyle=GCOL[g.role]; ctx.fillRect(M,y,W-2*M,GH);
+      tx(ctx,ROLES[g.role],W-M-30,y+GH/2+1,{font:"800 28px "+F,color:"#fff"});
+      y+=GH;
+      g.items.forEach(function(e,ix){
+        if(ix%2) { ctx.fillStyle="#FAFAF7"; ctx.fillRect(M,y,W-2*M,RH); }
+        ctx.fillStyle="#EFEEE8"; ctx.fillRect(M,y+RH-1,W-2*M,1);
+        tx(ctx,e.name,W-M-30,y+RH/2+1,{font:"700 30px "+F});
+        for(var d=0;d<6;d++){
+          var c=sched[e.id][d]; if(!c||!c.s){ tx(ctx,"—",colX(d)+COLW/2,y+RH/2,{font:"700 28px "+F,color:"#C8CCD2",align:"center"}); continue; }
+          var p=PAL[c.s]||PAL.off, pw=COLW-30, ph=50, px=colX(d)+15, py=y+(RH-ph)/2;
+          ctx.fillStyle=p[0]; rr(ctx,px,py,pw,ph,14); ctx.fill();
+          var isT=(c.s==="other"||(d===5&&c.s==="work"));
+          tx(ctx,cellTxt(c,d),px+pw/2,py+ph/2+1,{font:(isT?"700 25px ":"800 27px ")+F,color:p[1],align:"center",dir:isT?"ltr":"rtl"});
+        }
+        y+=RH;
+      });
+    });
+    ctx.restore();
+    ctx.strokeStyle="#E8E6DF"; ctx.lineWidth=2; rr(ctx,M,ty,W-2*M,tH,26); ctx.stroke();
+    // מקרא
+    var fy=ty+tH+30+36, lx=W-M;
+    [["morning","בוקר",SHH.morning],["evening","ערב",SHH.evening],["double","כפולה",SHH.double],["work","שישי",SHH.work]].forEach(function(L){
+      var p=PAL[L[0]]; ctx.font="800 24px "+F; var w1=ctx.measureText(L[1]).width; ctx.font="600 24px "+F; var w2=ctx.measureText(L[2]).width; var w=w1+w2+54;
+      ctx.fillStyle=p[0]; rr(ctx,lx-w,fy-24,w,48,24); ctx.fill();
+      tx(ctx,L[1],lx-20,fy+1,{font:"800 24px "+F,color:p[1]});
+      tx(ctx,L[2],lx-w+20,fy+1,{font:"600 24px "+F,color:p[1],dir:"ltr",align:"left"});
+      lx-=w+14;
+    });
+    var ft=pubAt?"פורסם "+fmtAt(pubAt):"הופק "+new Date().toLocaleDateString("he-IL");
+    tx(ctx,ft,M,fy+1,{font:"600 22px "+F,color:"#98A0AB",align:"left"});
+    tx(ctx,"דרך השוקולד 1, צפת · 04-6156146",W/2,H-38,{font:"600 22px "+F,color:"#98A0AB",align:"center"});
+    cv.toBlob(function(b){
+      IMG.blob=b; if(IMG.url) URL.revokeObjectURL(IMG.url); IMG.url=URL.createObjectURL(b); IMG.name="סידור-עבודה-"+ws+".png";
+      var canShare=false; try{ canShare=!!(navigator.canShare&&navigator.canShare({files:[new File([b],IMG.name,{type:"image/png"})]})); }catch(e){}
+      sheet("תמונת הסידור",'<img class="sh-imgprev" src="'+IMG.url+'" alt="סידור עבודה"><div class="sh-acts" style="margin-top:12px">'+(canShare?'<button type="button" class="sh-btn pri" data-share="1">שיתוף</button>':'')+'<button type="button" class="sh-btn'+(canShare?'':' pri')+'" data-dl="1">הורדה</button></div>');
+    },"image/png");
+  }
+  async function shareImg(){ try{ await navigator.share({files:[new File([IMG.blob],IMG.name,{type:"image/png"})],title:"סידור עבודה"}); }catch(e){} }
+  function dlImg(){ var a=document.createElement("a"); a.href=IMG.url; a.download=IMG.name; document.body.appendChild(a); a.click(); a.remove(); }
+
+  /* ---------- חיבור לאפליקציה ---------- */
+  window.openShifts=openEmp; window.openShiftsAdmin=openAdm;
+  document.addEventListener("click",function(ev){
+    if(ev.target.closest("#modShiftsBtn")){ ev.preventDefault(); if(typeof closeToolsSheet==="function") closeToolsSheet(); openEmp(); }
+    if(ev.target.closest("#shAdmOpenBtn")){ ev.preventDefault(); openAdm(); }
+  });
+  function fromHash(){ if(/^#shifts/.test(location.hash)) openEmp(); }
+  window.addEventListener("hashchange",fromHash);
+  if(document.readyState==="complete") setTimeout(fromHash,300); else window.addEventListener("load",function(){ setTimeout(fromHash,300); });
+})();
+</script>
+<!-- ================= סוף מודול סידור עבודה ================= -->
+
 </body>
 </html>
