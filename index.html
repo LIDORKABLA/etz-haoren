@@ -6869,7 +6869,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     var cur="";
     sortEmps(emps).forEach(function(e){
       var cells=sched[e.id]; if(!cells) return;
-      if(e.role!==cur){ cur=e.role; h+='<tr><td colspan="7" style="text-align:right;font-weight:800;background:#F4F3EE">'+ROLES[e.role]+'</td></tr>'; }
+      if(e.role!==cur){ cur=e.role; if(e.role!=="manager") h+='<tr><td colspan="7" style="text-align:right;font-weight:800;background:#F4F3EE">'+ROLES[e.role]+'</td></tr>'; }
       h+='<tr><th>'+esc(e.name)+'</th>'; for(var d=0;d<6;d++) h+='<td>'+chip(cells[d],d)+'</td>'; h+='</tr>';
     });
     return h+'</tbody></table></div>';
@@ -6938,7 +6938,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   }
   function renderEmp(){
     var d=E.data, me=d.emp, info=d.info, ws=info.week, h="";
-    h+='<div class="sh-card" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><h4>שלום '+esc(first(me.name))+' 👋</h4><p class="sh-mut">'+ROLES[me.role]+'</p></div><button type="button" class="sh-btn" data-chcode="1">🔑 שינוי קוד</button></div>';
+    h+='<div class="sh-card" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><h4>שלום '+esc(first(me.name))+' 👋</h4>'+(me.role!=="manager"?'<p class="sh-mut">'+ROLES[me.role]+'</p>':'')+'</div><button type="button" class="sh-btn" data-chcode="1">🔑 שינוי קוד</button></div>';
     (d.published||[]).forEach(function(p){
       var mine=p.schedule&&p.schedule[me.id];
       h+='<div class="sh-card"><h4>הסידור שלי · '+esc(rangeTxt(p.week))+'</h4>';
@@ -7186,7 +7186,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     h+='</tr></thead><tbody>';
     var cur="";
     A.act.forEach(function(e){
-      if(e.role!==cur){ cur=e.role; h+='<tr class="grp g-'+e.role+'"><td colspan="7">'+ROLES[e.role]+'</td></tr>'; }
+      if(e.role!==cur){ cur=e.role; if(e.role!=="manager") h+='<tr class="grp g-'+e.role+'"><td colspan="7">'+ROLES[e.role]+'</td></tr>'; }
       h+='<tr><th>'+esc(e.name)+(e.fixed?' <span style="color:#98A0AB;font-weight:600;font-size:11px">קבוע</span>':'')+'</th>';
       for(var d=0;d<6;d++){
         var c=A.grid[e.id][d], r=e.fixed?null:reqOf(e.id,d), bd="";
@@ -7215,7 +7215,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     var h="";
     A.act.filter(function(e){ return !e.fixed; }).forEach(function(e){
       var s=A.subs[e.id];
-      h+='<div class="sh-card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="flex:1;font-size:15.5px">'+esc(e.name)+'</b><span class="sh-pill">'+ROLES[e.role]+'</span>'+(s?'<span class="sh-pill ok">'+esc(fmtAt(s.at))+'</span>':'<span class="sh-pill warn">לא הגיש</span>')+'</div>';
+      h+='<div class="sh-card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="flex:1;font-size:15.5px">'+esc(e.name)+'</b>'+(e.role!=="manager"?'<span class="sh-pill">'+ROLES[e.role]+'</span>':'')+(s?'<span class="sh-pill ok">'+esc(fmtAt(s.at))+'</span>':'<span class="sh-pill warn">לא הגיש</span>')+'</div>';
       if(s) s.days.forEach(function(x,d){
         h+='<div class="sh-rq"><span class="dn">'+DAYS[d]+'</span><div style="flex:1">'+chip({s:x.c,f:x.f,t:x.t},d)+((x.c==="any"||(d===5&&x.c==="work"))?'':' <span class="sh-pr '+(x.p||"prefer")+'">'+PRI[x.p||"prefer"]+'</span>')+(x.r?'<div class="why">'+esc(x.r)+'</div>':'')+'</div></div>';
       });
@@ -7227,7 +7227,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     var h='<div class="sh-acts"><button type="button" class="sh-btn pri" data-emp="new">+ הוספת עובד</button></div>';
     RORD.forEach(function(r){
       var l=sortEmps(A.emps.filter(function(e){ return e.role===r&&e.active; })); if(!l.length) return;
-      h+='<div class="sh-card"><h4>'+ROLES[r]+'</h4>';
+      h+='<div class="sh-card">'+(r!=="manager"?'<h4>'+ROLES[r]+'</h4>':'');
       l.forEach(function(e){ h+='<div class="sh-er" data-emp="'+e.id+'"><b>'+esc(e.name)+'</b>'+(e.fixed?'<span class="sh-pill">קבוע</span>':'')+'<span class="sh-pill'+(e.code_changed_at?' warn':'')+'">'+(e.code_changed_at?'🔑 ':'')+'קוד '+ltr(e.code)+'</span><span style="color:#98A0AB">‹</span></div>'; });
       h+='</div>';
     });
@@ -7485,7 +7485,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     var groups=[]; list.forEach(function(e){ if(!groups.length||groups[groups.length-1].role!==e.role) groups.push({role:e.role,items:[]}); groups[groups.length-1].items.push(e); });
     var F='"Assistant",-apple-system,"Segoe UI",Arial,sans-serif';
     var W=1800, M=56, HEAD=230, NAMEW=330, COLW=(W-2*M-NAMEW)/6, THH=96, GH=56, RH=78, FOOT=150;
-    var H=HEAD+36+THH+groups.length*GH+list.length*RH+30+FOOT;
+    var H=HEAD+36+THH+groups.filter(function(g){ return g.role!=="manager"; }).length*GH+list.length*RH+30+FOOT;
     var cv=document.createElement("canvas"); cv.width=W; cv.height=H; var ctx=cv.getContext("2d");
     ctx.fillStyle="#F4F3EE"; ctx.fillRect(0,0,W,H);
     // כותרת
@@ -7501,7 +7501,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     ctx.fillStyle="rgba(255,255,255,.16)"; rr(ctx,M,HEAD/2-36,tw,72,36); ctx.fill(); ctx.strokeStyle="rgba(255,255,255,.35)"; ctx.lineWidth=2; ctx.stroke();
     tx(ctx,rt,M+tw/2,HEAD/2+1,{font:"800 34px "+F,color:"#fff",align:"center"});
     // כרטיס טבלה
-    var ty=HEAD+36, tH=THH+groups.length*GH+list.length*RH;
+    var GN=groups.filter(function(g){ return g.role!=="manager"; }).length, ty=HEAD+36, tH=THH+GN*GH+list.length*RH;
     ctx.save(); ctx.shadowColor="rgba(16,42,38,.12)"; ctx.shadowBlur=30; ctx.shadowOffsetY=8; ctx.fillStyle="#fff"; rr(ctx,M,ty,W-2*M,tH,26); ctx.fill(); ctx.restore();
     ctx.save(); rr(ctx,M,ty,W-2*M,tH,26); ctx.clip();
     ctx.fillStyle="#F7F6F2"; ctx.fillRect(M,ty,W-2*M,THH);
@@ -7510,9 +7510,11 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     for(var d=0;d<6;d++){ var cx=colX(d)+COLW/2; tx(ctx,DAYS[d],cx,ty+THH/2-16,{font:"800 30px "+F,align:"center"}); tx(ctx,dmy(ws,d),cx,ty+THH/2+20,{font:"600 22px "+F,color:"#98A0AB",align:"center",dir:"ltr"}); }
     var y=ty+THH;
     groups.forEach(function(g){
-      ctx.fillStyle=GCOL[g.role]; ctx.fillRect(M,y,W-2*M,GH);
-      tx(ctx,ROLES[g.role],W-M-30,y+GH/2+1,{font:"800 28px "+F,color:"#fff"});
-      y+=GH;
+      if(g.role!=="manager"){
+        ctx.fillStyle=GCOL[g.role]; ctx.fillRect(M,y,W-2*M,GH);
+        tx(ctx,ROLES[g.role],W-M-30,y+GH/2+1,{font:"800 28px "+F,color:"#fff"});
+        y+=GH;
+      }
       g.items.forEach(function(e,ix){
         if(ix%2) { ctx.fillStyle="#FAFAF7"; ctx.fillRect(M,y,W-2*M,RH); }
         ctx.fillStyle="#EFEEE8"; ctx.fillRect(M,y+RH-1,W-2*M,1);
