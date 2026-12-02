@@ -6918,7 +6918,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   }
   function renderEmp(){
     var d=E.data, me=d.emp, info=d.info, ws=info.week, h="";
-    h+='<div class="sh-card"><h4>שלום '+esc(first(me.name))+' 👋</h4><p class="sh-mut">'+ROLES[me.role]+'</p></div>';
+    h+='<div class="sh-card" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><h4>שלום '+esc(first(me.name))+' 👋</h4><p class="sh-mut">'+ROLES[me.role]+'</p></div><button type="button" class="sh-btn" data-chcode="1">🔑 שינוי קוד</button></div>';
     (d.published||[]).forEach(function(p){
       var mine=p.schedule&&p.schedule[me.id];
       h+='<div class="sh-card"><h4>הסידור שלי · '+esc(rangeTxt(p.week))+'</h4>';
@@ -7005,6 +7005,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   q("#shBody").addEventListener("click",function(ev){
     var t=ev.target.closest("button"); if(!t) return;
     if(t.id==="shLogin"){ login(q("#shCode").value,false); return; }
+    if(t.dataset.chcode){ openChCode(); return; }
     if(t.dataset.full){ var p=(E.data.published||[]).filter(function(x){ return x.week===t.dataset.full; })[0]; if(p) sheet("סידור "+rangeTxt(p.week),fullTable(p.week,E.data.employees,p.schedule)); return; }
     if(t.dataset.img){ var p2=(E.data.published||[]).filter(function(x){ return x.week===t.dataset.img; })[0]; if(p2) exportImage(p2.week,E.data.employees,p2.schedule,p2.published_at); return; }
     if(t.dataset.fill){ E.days.forEach(function(x,i){ if(i<5){ x.c=t.dataset.fill; if(x.p==="must"&&!x.r) x.p="prefer"; } else if(!x.c) x.c="work"; }); saveDraft(); renderEmp(); return; }
@@ -7031,6 +7032,21 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   });
   q("#shBody").addEventListener("keydown",function(ev){ if(ev.target.id==="shCode"&&ev.key==="Enter") login(ev.target.value,false); });
   q("#shSubmit").addEventListener("click",submit);
+  function openChCode(){
+    sheet("שינוי קוד אישי",'<p class="sh-mut" style="margin-bottom:6px">בחר קוד חדש של 4 עד 6 ספרות. מעכשיו תיכנס איתו.</p>'+
+      '<label class="sh-lbl">קוד חדש</label><input class="sh-in sh-code" id="shNc1" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password">'+
+      '<label class="sh-lbl">שוב, לאימות</label><input class="sh-in sh-code" id="shNc2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password">'+
+      '<p id="shNcErr" style="color:#D7483B;font-weight:700;min-height:20px;margin:8px 0"></p><button type="button" class="sh-btn pri" data-ccsave="1" style="width:100%;padding:13px">שמירת הקוד</button>');
+    setTimeout(function(){ var i=q("#shNc1"); if(i) i.focus(); },80);
+  }
+  async function saveChCode(){
+    var a=q("#shNc1").value.trim(), b=q("#shNc2").value.trim(), er=q("#shNcErr");
+    if(!/^\d{4,6}$/.test(a)){ er.textContent="הקוד צריך להיות 4 עד 6 ספרות"; return; }
+    if(a!==b){ er.textContent="שני הקודים לא זהים"; return; }
+    er.textContent="שומר…";
+    try{ await rpc("sh_change_code",{p_code:E.code,p_new:a}); E.code=a; try{ localStorage.setItem(LSK,a); }catch(_){} closeSheet(); tst("✅ הקוד עודכן. מעכשיו נכנסים עם הקוד החדש."); }
+    catch(e){ er.textContent=e.message; }
+  }
   q("#shOut").addEventListener("click",function(){ if(confirm("להתנתק מהסידור במכשיר הזה?")) logout(); });
 
   /* ====================================================================
@@ -7066,7 +7082,20 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     if(s&&s.days) return s.days.map(function(x){ var c={s:x.c}; if(x.c==="other"){ c.f=x.f; c.t=x.t; } return c; });
     var r=[]; for(var i=0;i<6;i++) r.push({s:i===5?"work":"morning",def:1}); return r;
   }
-  function baseGrid(){ var g={}; A.act.forEach(function(e){ g[e.id]=baseRow(e); }); return g; }
+  /* מי שלא הגיש משובץ לפי צורך: משלים ערבים חסרים (עד 2 מכל סוג), אחרת בוקר */
+  function baseGrid(){
+    var g={}, flex=[];
+    A.act.forEach(function(e){ g[e.id]=baseRow(e); if(g[e.id][0]&&g[e.id][0].def) flex.push(e); });
+    var eve=function(e){ return g[e.id].filter(function(c){ return c.s==="evening"; }).length; };
+    for(var d=0;d<5;d++){
+      ["store","center"].forEach(function(role){
+        var fl=flex.filter(function(e){ return e.role===role; }); if(!fl.length) return;
+        var have=A.act.filter(function(e){ return e.role===role&&!g[e.id][d].def&&isEve(g[e.id][d]); }).length;
+        fl.sort(function(a,b){ return eve(a)-eve(b); }).forEach(function(e){ if(have<2){ g[e.id][d]={s:"evening",def:1}; have++; } });
+      });
+    }
+    return g;
+  }
   function listFrom(g){ return A.act.map(function(e){ return {name:e.name,role:e.role,cells:g[e.id]}; }); }
   function evaluate(g){
     var cov=coverage(listFrom(g)), fails=[], br={must:[],important:[],prefer:[]};
@@ -7098,7 +7127,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     if(ev.br.must.length) h+='<div class="sh-alert bad"><b>בקשות "חייב" שלא כובדו:</b><br>'+ev.br.must.map(function(b){ return esc(b.e.name)+" · "+DAYS[b.d]+": "+esc(reqTxt(b.r,b.d))+(b.r.r?" ("+esc(b.r.r)+")":""); }).join("<br>")+'</div>';
     if(ev.br.important.length) h+='<div class="sh-alert warn"><b>בקשות "חשוב לי" שלא כובדו:</b> '+ev.br.important.length+'</div>';
     var miss=A.act.filter(function(e){ return !e.fixed&&!A.subs[e.id]; });
-    if(miss.length) h+='<div class="sh-alert warn">עוד לא הגישו: '+esc(miss.map(function(e){ return e.name; }).join(", "))+'. בינתיים הם מופיעים כבוקר במסגרת מקווקוות.</div>';
+    if(miss.length) h+='<div class="sh-alert warn">עוד לא הגישו: '+esc(miss.map(function(e){ return e.name; }).join(", "))+'. המערכת שיבצה אותם לפי הצורך: קודם השלמת ערבים חסרים, ואחר כך בוקר. מסומנים במסגרת מקווקוות.</div>';
     return h;
   }
   function gridTab(ev){
@@ -7147,7 +7176,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     RORD.forEach(function(r){
       var l=sortEmps(A.emps.filter(function(e){ return e.role===r&&e.active; })); if(!l.length) return;
       h+='<div class="sh-card"><h4>'+ROLES[r]+'</h4>';
-      l.forEach(function(e){ h+='<div class="sh-er" data-emp="'+e.id+'"><b>'+esc(e.name)+'</b>'+(e.fixed?'<span class="sh-pill">קבוע</span>':'')+'<span class="sh-pill">קוד '+ltr(e.code)+'</span><span style="color:#98A0AB">‹</span></div>'; });
+      l.forEach(function(e){ h+='<div class="sh-er" data-emp="'+e.id+'"><b>'+esc(e.name)+'</b>'+(e.fixed?'<span class="sh-pill">קבוע</span>':'')+'<span class="sh-pill'+(e.code_changed_at?' warn':'')+'">'+(e.code_changed_at?'🔑 ':'')+'קוד '+ltr(e.code)+'</span><span style="color:#98A0AB">‹</span></div>'; });
       h+='</div>';
     });
     var off=A.emps.filter(function(e){ return !e.active; });
@@ -7157,7 +7186,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   function appLink(){ return location.origin+location.pathname+"#shifts"; }
   function groupMsg(){ return "🗓️ הגשת בקשות לסידור עבודה\nשבוע "+rangeTxt(A.target)+"\nההגשה פתוחה מרביעי 09:00 עד שבת 18:00.\nנכנסים עם הקוד האישי:\n"+appLink(); }
   function sendTab(){
-    var h='<div class="sh-card"><h4>קישור לקבוצה</h4><p class="sh-mut" style="margin-bottom:8px">העובדים נכנסים עם הקוד האישי שלהם. את הקודים רואים בלשונית "עובדים".</p>'+
+    var h='<div class="sh-card"><h4>קישור לקבוצה</h4><p class="sh-mut" style="margin-bottom:8px">העובדים נכנסים עם הקוד האישי שלהם. את הקודים רואים בלשונית "עובדים". קוד עם 🔑 שונה ע״י העובד, ותמיד מוצג כאן העדכני.</p>'+
       '<div class="sh-in" style="direction:ltr;font-size:13.5px;word-break:break-all;background:#F7F6F2">'+esc(appLink())+'</div>'+
       '<div class="sh-acts" style="margin-top:10px;margin-bottom:0"><button type="button" class="sh-btn" data-act="copy">העתקת הודעה</button><button type="button" class="sh-btn pri" data-act="wa">שליחה בוואטסאפ</button></div></div>';
     if(A.week===A.target){
@@ -7197,7 +7226,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     var fx=e.fixed||["morning","morning","morning","morning","morning","work"];
     var h='<label class="sh-lbl">שם מלא</label><input class="sh-in" id="seName" value="'+esc(e.name)+'">'+
       '<label class="sh-lbl">תפקיד</label><select class="sh-in" id="seRole">'+RORD.map(function(r){ return '<option value="'+r+'"'+(e.role===r?" selected":"")+'>'+ROLES[r]+'</option>'; }).join("")+'</select>'+
-      '<label class="sh-lbl">קוד כניסה (ריק = קוד אקראי)</label><input class="sh-in" id="seCode" inputmode="numeric" maxlength="6" style="direction:ltr;text-align:center;letter-spacing:4px" value="'+esc(e.code||"")+'">'+
+      '<label class="sh-lbl">קוד כניסה (ריק = קוד אקראי)'+(e.code_changed_at?' · העובד שינה אותו ב־'+esc(fmtAt(e.code_changed_at)):'')+'</label><input class="sh-in" id="seCode" inputmode="numeric" maxlength="6" style="direction:ltr;text-align:center;letter-spacing:4px" value="'+esc(e.code||"")+'">'+
       '<label class="sh-lbl" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="seFix"'+(e.fixed?" checked":"")+'> תבנית קבועה (לא מגיש בקשות)</label>'+
       '<div id="seFixBox" style="display:'+(e.fixed?"grid":"none")+';grid-template-columns:repeat(3,1fr);gap:6px">';
     for(var d=0;d<6;d++){ var ch=d===5?CH_FR.filter(function(x){ return x!=="other"; }):CH_WD.filter(function(x){ return x!=="other"; });
@@ -7365,6 +7394,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     var t=ev.target.closest("button"); if(!t) return;
     if(t.dataset.set){ setCell(t.dataset.set); return; }
     if(t.dataset.es){ empAction(t.dataset.es); return; }
+    if(t.dataset.ccsave){ saveChCode(); return; }
     if(t.dataset.alt){ var a=A.alts[+t.dataset.alt]; A.grid=clone(a.grid); setDirty(); closeSheet(); A.tab="grid"; renderAdm(); tst("החלופה הוחלה. אל תשכח לשמור או לפרסם."); return; }
     if(t.id==="shAiGo"){ runAI(); return; }
     if(t.dataset.share){ shareImg(); return; }
