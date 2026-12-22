@@ -7623,8 +7623,8 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
   }
   async function translateBatch(items){
     var r=await sb.functions.invoke("translate-th",{body:{items:items}});
-    if(r.error) throw r.error;
-    var d=r.data||{}; if(d.error) throw new Error(d.error);
+    if(r.error){ var tx=""; try{ if(r.error.context&&r.error.context.text) tx=await r.error.context.text(); }catch(_){} throw new Error((r.error.message||"שגיאת רשת")+(tx?" — "+tx.slice(0,200):"")); }
+    var d=r.data||{}; if(d.error) throw new Error(d.error+(d.detail?" — "+d.detail:""));
     var m=d.items||{};
     items.forEach(function(it){ if(m[it.mktt]) TR.set(String(it.mktt),{src:it.name,text:m[it.mktt]}); });
     saveCache(); rebuild(true);
@@ -7685,7 +7685,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     "ההתראות חסומות במכשיר הזה.":"การแจ้งเตือนถูกปิดในเครื่องนี้","אייפון:":"iPhone:","הגדרות ➜ עדכונים ➜ עץ האורן ➜ הדליקו":"การตั้งค่า ➜ การแจ้งเตือน ➜ עץ האורן ➜ เปิด",
     "אפשר עדכונים":"อนุญาตการแจ้งเตือน",
     "אם עץ האורן לא מופיע שם — מחקו את האפליקציה ממסך הבית, הוסיפו אותה שוב מספארי, ופתחו מהמסך הבית.":"ถ้าไม่เห็น עץ האורן ในรายการ — ลบแอปออกจากหน้าจอโฮม แล้วเพิ่มใหม่จาก Safari และเปิดจากหน้าจอโฮม",
-    "מחירי חיסול":"ราคาโละสต็อก","ממשק תפעול":"ระบบงานร้าน","יח'":"ชิ้น","יח׳":"ชิ้น","הפעלת התראות במכשיר הזה":"เปิดการแจ้งเตือนในเครื่องนี้","חזרה":"กลับ","תוצאות":"ผลลัพธ์"
+    "מחירי חיסול":"ราคาล้างสต็อก","ממשק תפעול":"ระบบงานร้าน","יח'":"ชิ้น","יח׳":"ชิ้น","הפעלת התראות במכשיר הזה":"เปิดการแจ้งเตือนในเครื่องนี้","חזרה":"กลับ","תוצאות":"ผลลัพธ์"
   };
   var NICK={"האלוף":"แชมป์","האגדה":"ตำนาน","המלך":"ราชา","הגיבור":"ฮีโร่","התותח":"ตัวท็อป","החזק":"จอมพลัง","אלוף העולם":"แชมป์โลก","כוח על":"พลังพิเศษ","האגדה החיה":"ตำนานมีชีวิต","איש הברזל":"มนุษย์เหล็ก","מאסטר הכלים":"เซียนเครื่องมือ","ידיים של זהב":"มือทอง","הפטיש":"ค้อนทองคำ","המקצוען":"มืออาชีพ","אשף המברגה":"พ่อมดไขควง","בעל המקצוע":"ช่างฝีมือ","מלך הכלים":"ราชาเครื่องมือ","השמש":"ดวงอาทิตย์","כוכב על":"ซูเปอร์สตาร์","היהלום":"เพชรเม็ดงาม","הפצצה":"ระเบิดพลัง","אחלה גבר":"สุดยอดคน","המגניב":"เท่สุดๆ","תותח על":"ตัวท็อปสุดๆ","זהב טהור":"ทองแท้","הנסיך":"เจ้าชาย","הפגז":"แรงสุดๆ","גבר גבר":"แมนสุดๆ","חד כמו תער":"คมกริบ","קליבר כבד":"รุ่นใหญ่","חיה רעה":"สุดโหด","אלוף בגזרה":"แชมป์ประจำถิ่น"};
   function nm(s){ s=String(s).trim(); var t=HE2TH.get(s); if(t) return t; if(HE_NAMES.has(s)) enqueue(s); return s; }
@@ -7694,7 +7694,7 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     [/^ממתין לסנכרון \((\d+)\)$/, function(m){ return "รอซิงค์ ("+m[1]+")"; }],
     [/^מק״ט (.+?) · סה״כ (.+?) ב-(\d+) רישומים$/, function(m){ return "รหัส "+m[1]+" · รวม "+m[2]+" จาก "+m[3]+" บันทึก"; }],
     [/^מק״ט (.+)$/, function(m){ return "รหัส "+m[1]; }],
-    [/^מחיר חיסול: (.+)$/, function(m){ return "ราคาโละสต็อก: "+m[1]; }],
+    [/^מחיר חיסול: (.+)$/, function(m){ return "ราคาล้างสต็อก: "+m[1]; }],
     [/^מחיר: (.+)$/, function(m){ return "ราคา: "+m[1]; }],
     [/^לפני (\d+) ד׳$/, function(m){ return m[1]+" นาทีที่แล้ว"; }],
     [/^לפני (\d+) שע׳$/, function(m){ return m[1]+" ชม.ที่แล้ว"; }],
@@ -7890,22 +7890,24 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
     MG.running=true; MG.stop=false;
     var b=MG.ov.querySelector("#thRunAll"); b.disabled=true; b.textContent="מתרגם… אפשר להמשיך לעבוד";
     MG.ov.querySelector("#thProg").style.display="block";
-    var total=todo.length, done=0, fails=0, size=40, idx=0;
+    var total=todo.length, done=0, fails=0, size=25, idx=0, lastErr="";
     function prog(){ if(!MG) return; MG.ov.querySelector("#thBar").style.width=Math.round(done/total*100)+"%";
-      MG.ov.querySelector("#thProgTxt").textContent="תורגמו "+done.toLocaleString("he-IL")+" מתוך "+total.toLocaleString("he-IL")+(fails?" · "+fails+" נכשלו (ינוסו שוב)":""); }
+      MG.ov.querySelector("#thProgTxt").innerHTML="טופלו "+done.toLocaleString("he-IL")+" מתוך "+total.toLocaleString("he-IL")+(fails?" · "+fails+" נכשלו":"")+(lastErr?'<div style="margin-top:6px;color:#B42318;font-weight:600">סיבת הכישלון:</div><div dir="auto" style="color:#B42318;font-size:12.5px;word-break:break-word">'+esc2(lastErr)+"</div>":""); }
     prog();
     async function worker(){
       while(idx<todo.length&&MG&&!MG.stop){
         var part=todo.slice(idx,idx+size); idx+=size;
-        try{ await translateBatch(part); }catch(e){ console.warn(e); fails+=part.length; if(String(e&&e.message).indexOf("invalid_api_key")>=0){ toast("מפתח ה-AI לא תקין"); if(MG) MG.stop=true; } }
+        var ok=false;
+        for(var a=0;a<2&&!ok;a++){ try{ await translateBatch(part); ok=true; }catch(e){ console.warn(e); lastErr=String(e&&e.message||e).slice(0,220); if(a===0) await new Promise(function(r){ setTimeout(r,2500); }); } }
+        if(!ok){ fails+=part.length; if(/invalid_api_key|no_key|credit|billing/i.test(lastErr)&&MG) MG.stop=true; }
         done+=part.length; prog();
       }
     }
-    await Promise.all([worker(),worker(),worker()]);
+    await Promise.all([worker(),worker()]);
     if(!MG) return;
     MG.running=false; renderMgr(); retranslateAll();
     var left=missingList().length;
-    toast(left?("נשארו "+left+" בלי תרגום — לחץ שוב"):"✓ כל המוצרים תורגמו");
+    toast(left?("נשארו "+left+" בלי תרגום"+(lastErr?" · "+lastErr.slice(0,90):"")):"✓ כל המוצרים תורגמו");
   }
 
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",addToolButtons); else addToolButtons();
