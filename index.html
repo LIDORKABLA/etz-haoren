@@ -1855,7 +1855,8 @@ function search(term){
   const tokens=term.split(/\s+/).filter(Boolean);
   const scored=[];
   for(const p of PRODUCTS){
-    const name=String(p.name||"").toLowerCase();
+    const thn=(window.thName?window.thName(p.mktt):"").toLowerCase();
+    const name=String(p.name||"").toLowerCase()+(thn?" "+thn:"");
     const hay=name+" "+String(p.mktt).toLowerCase()+" "+String(p.barcode||"").toLowerCase()+" "+bcNorm(p.barcode||"").toLowerCase()+" "+bcNorm(p.mktt||"").toLowerCase();
     if(tokens.every(t=>hay.includes(t)||hay.includes(bcNorm(t)))){
       let score=name.indexOf(tokens[0]); if(score<0) score=900+String(p.mktt).toLowerCase().indexOf(tokens[0]);
@@ -7572,5 +7573,343 @@ body.fx-hasbar #chatFab{bottom:calc(92px + env(safe-area-inset-bottom))}
 </script>
 <!-- ================= סוף מודול סידור עבודה ================= -->
 
+<script>
+/* ================= שפה: עברית / ไทย =================
+   מצב תאילנדית נשמר בכל מכשיר בנפרד (localStorage). בעברית — לא רץ כלום מהקוד הזה מלבד כפתורי הכלים.
+   ממשק: מילון קבוע (DICT) + תבניות. מוצרים: טבלת product_translations, מתורגמים אוטומטית דרך translate-th.
+   מסמכים ללקוחות (הדפסות, אקסל, תמונות) נבנים מחוץ לעמוד ולכן נשארים בעברית. */
+(function(){
+  var LANG_KEY="app_lang", CACHE_KEY="th_tr_cache_v1";
+  var LANG=(function(){ try{ return localStorage.getItem(LANG_KEY)||"he"; }catch(e){ return "he"; } })();
+  var TH=(LANG==="th");
+  window.APP_LANG=LANG;
+
+  /* ---------- תרגומי מוצרים (משותף לשתי השפות: מנהל התרגומים עובד גם בעברית) ---------- */
+  var TR=new Map();          // mktt -> {src,text}
+  var HE2TH=new Map();       // שם עברי מלא -> תאילנדית
+  var HE_NAMES=new Map();    // שם עברי -> mktt (לזיהוי מוצרים שעוד לא תורגמו)
+  var builtFor=-1, builtOnce=false;
+  function prods(){ try{ return (typeof PRODUCTS!=="undefined"&&PRODUCTS)||[]; }catch(e){ return []; } }
+  function rebuild(force){
+    var P=prods(); if(!force&&builtOnce&&builtFor===P.length) return;
+    builtOnce=true; builtFor=P.length; HE2TH.clear(); HE_NAMES.clear();
+    for(var i=0;i<P.length;i++){
+      var p=P[i], nm=String(p.name||"").trim(); if(!nm) continue;
+      var k=String(p.mktt); HE_NAMES.set(nm,k);
+      var r=TR.get(k); if(r&&r.text&&r.src===nm) HE2TH.set(nm,r.text);
+    }
+  }
+  function thFor(mktt){ var r=TR.get(String(mktt)); var p=null; try{ p=PRODMAP.get(String(mktt)); }catch(e){}
+    if(!r||!r.text) return ""; if(p&&String(p.name||"").trim()!==r.src) return ""; return r.text; }
+  window.thName=thFor;
+  function saveCache(){ try{ var o={}; TR.forEach(function(v,k){ o[k]=[v.src,v.text]; }); localStorage.setItem(CACHE_KEY,JSON.stringify(o)); }catch(e){} }
+  function loadCache(){ try{ var o=JSON.parse(localStorage.getItem(CACHE_KEY)||"{}"); Object.keys(o).forEach(function(k){ TR.set(k,{src:o[k][0],text:o[k][1]}); }); }catch(e){} }
+  async function loadAll(){
+    if(typeof sb==="undefined"||!sb) return false;
+    var from=0, page=1000, got=0;
+    for(;;){
+      var r=await sb.from("product_translations").select("mktt,src,text").eq("lang","th").range(from,from+page-1);
+      if(r.error) throw r.error;
+      (r.data||[]).forEach(function(x){ TR.set(String(x.mktt),{src:x.src,text:x.text}); });
+      got+=(r.data||[]).length;
+      if(!r.data||r.data.length<page) break; from+=page;
+    }
+    saveCache(); rebuild(true); return got;
+  }
+  function missingList(){
+    rebuild(); var out=[];
+    prods().forEach(function(p){ var nm=String(p.name||"").trim(); if(nm&&!HE2TH.has(nm)) out.push({mktt:String(p.mktt),name:nm}); });
+    return out;
+  }
+  async function translateBatch(items){
+    var r=await sb.functions.invoke("translate-th",{body:{items:items}});
+    if(r.error) throw r.error;
+    var d=r.data||{}; if(d.error) throw new Error(d.error);
+    var m=d.items||{};
+    items.forEach(function(it){ if(m[it.mktt]) TR.set(String(it.mktt),{src:it.name,text:m[it.mktt]}); });
+    saveCache(); rebuild(true);
+    return Object.keys(m).length;
+  }
+
+  /* ---------- תרגום אוטומטי ברקע (רק במצב תאילנדית) ---------- */
+  var QUEUE=new Map(), qTimer=null, qBusy=false;
+  function enqueue(heName){ if(!TH) return; var k=HE_NAMES.get(heName); if(k&&!QUEUE.has(k)) { QUEUE.set(k,heName); clearTimeout(qTimer); qTimer=setTimeout(runQueue,500); } }
+  async function runQueue(){
+    if(qBusy||!QUEUE.size||typeof sb==="undefined"||!sb) return; qBusy=true;
+    try{
+      while(QUEUE.size){
+        var part=[]; QUEUE.forEach(function(n,k){ if(part.length<40) part.push({mktt:k,name:n}); });
+        part.forEach(function(x){ QUEUE.delete(x.mktt); });
+        try{ await translateBatch(part); }catch(e){ console.warn("translate-th",e); break; }
+        retranslateAll();
+      }
+    } finally { qBusy=false; }
+  }
+
+  /* ---------- מילון ממשק ---------- */
+  var DICT={
+    "מכירות":"ขาย","לוגיסטיקה":"คลังสินค้า","שטח":"ภาคสนาม",
+    "ספירת מלאי":"นับสต็อก","תעודות משלוח":"ใบส่งของ","עדכון מוצרים":"แก้ไขสินค้า","סיכום":"สรุป","ניהול":"จัดการ",
+    "מצב מקומי":"โหมดออฟไลน์","מסונכרן":"ซิงค์แล้ว","מחובר":"เชื่อมต่อแล้ว",
+    "סופר/ת:":"ผู้นับ:","איש מכירות:":"พนักงานขาย:","סוכן שטח:":"ตัวแทนภาคสนาม:","השם שלך (חובה)":"ชื่อของคุณ (จำเป็น)","שינוי שם":"เปลี่ยนชื่อ",
+    "כלים":"เครื่องมือ","חיפוש לפי שם מוצר או מק״ט…":"ค้นหาชื่อสินค้า หรือรหัสสินค้า…",
+    "סריקת ברקוד":"สแกนบาร์โค้ด","הקלידו לפחות 2 תווים, או סרקו ברקוד.":"พิมพ์อย่างน้อย 2 ตัวอักษร หรือสแกนบาร์โค้ด",
+    "נספרו במכשיר הזה":"นับแล้วในเครื่องนี้","כמות":"จำนวน","מחשבון":"เครื่องคิดเลข","מחשבון ספירה":"เครื่องคิดเลขสำหรับนับ",
+    "📋 מפרט טכני":"📋 สเปกสินค้า","מפרט טכני":"สเปกสินค้า","מיקום / מדף (לא חובה)":"ตำแหน่ง / ชั้นวาง (ไม่บังคับ)",
+    "הוסף ספירה":"บันทึกการนับ","ביטול":"ยกเลิก","עדכן":"อัปเดต","סגור":"ปิด","שמירה":"บันทึก","עריכה":"แก้ไข",
+    "ברקוד:":"บาร์โค้ด:","— אין —":"— ไม่มี —","(ללא שם)":"(ไม่มีชื่อ)",
+    "לא נמצא מוצר תואם":"ไม่พบสินค้า","נסה שם או מק״ט אחר":"ลองค้นหาด้วยชื่อหรือรหัสอื่น","בחר ←":"เลือก →",
+    "מק״טים שנספרו":"รายการที่นับแล้ว","סך יחידות":"จำนวนรวม (ชิ้น)","רישומי ספירה":"บันทึกการนับ",
+    "סינון סיכום לפי שם או מק״ט…":"กรองตามชื่อหรือรหัสสินค้า…","↻ רענון":"↻ รีเฟรช","רוענן":"รีเฟรชแล้ว",
+    "הקש על שורה כדי לראות, לתקן או למחוק רישומים בודדים.":"แตะที่แถวเพื่อดู แก้ไข หรือลบรายการ",
+    "מק״ט":"รหัส","שם מוצר":"ชื่อสินค้า","רישומים":"บันทึก","אין עדיין ספירות.":"ยังไม่มีการนับ","אין רישומים.":"ไม่มีบันทึก",
+    "יש להזין שם עובד למעלה לפני ספירה":"กรุณาใส่ชื่อของคุณด้านบนก่อนเริ่มนับ","יש להזין כמות":"กรุณาใส่จำนวน",
+    "יש להזין שם עובד למעלה":"กรุณาใส่ชื่อของคุณด้านบน","✓ עודכן":"✓ อัปเดตแล้ว","✗ לא נשמר — נסה שוב":"✗ ไม่ได้บันทึก — ลองอีกครั้ง",
+    "שגיאה בשמירה":"บันทึกไม่สำเร็จ","הרישום נמחק":"ลบบันทึกแล้ว","שגיאה במחיקה":"ลบไม่สำเร็จ","למחוק רישום זה?":"ลบบันทึกนี้หรือไม่?",
+    "שומר…":"กำลังบันทึก…","מכין…":"กำลังเตรียม…","טוען נתונים…":"กำลังโหลดข้อมูล…","שגיאה":"เกิดข้อผิดพลาด",
+    "כוונו את הברקוד אל המסגרת":"เล็งบาร์โค้ดให้อยู่ในกรอบ","ברקוד לא מזוהה":"ไม่รู้จักบาร์โค้ดนี้",
+    "ברקוד לא מזוהה — נסה חיפוש ידני":"ไม่รู้จักบาร์โค้ดนี้ — ลองค้นหาด้วยชื่อ",
+    "הגישה למצלמה חסומה — אשר הרשאת מצלמה בדפדפן":"ไม่ได้รับอนุญาตให้ใช้กล้อง — กรุณาอนุญาตในเบราว์เซอร์",
+    "לא נמצאה מצלמה במכשיר":"ไม่พบกล้องในเครื่องนี้","המצלמה תפוסה באפליקציה אחרת":"กล้องกำลังถูกใช้งานโดยแอปอื่น",
+    "הפנס לא נתמך במכשיר זה":"เครื่องนี้ไม่รองรับไฟฉาย","המצלמה עובדת רק בקישור מאובטח HTTPS":"กล้องใช้งานได้เฉพาะลิงก์ HTTPS เท่านั้น",
+    "סורק לא זמין — ספריית הסריקה לא נטענה":"สแกนเนอร์ยังไม่พร้อม — ลองโหลดหน้าใหม่",
+    "הדפדפן לא מאפשר גישה למצלמה — פתח דרך Safari/Chrome ואשר הרשאה":"เบราว์เซอร์ไม่อนุญาตให้ใช้กล้อง — เปิดผ่าน Safari/Chrome แล้วกดอนุญาต",
+    "עכשיו":"เมื่อสักครู่","הזן כמות ↓":"ใส่จำนวน ↓",
+    "כניסה למסך ניהול":"เข้าสู่หน้าจัดการ","הזן/י סיסמה כדי לגשת למסך הניהול":"ใส่รหัสผ่านเพื่อเข้าหน้าจัดการ","סיסמה":"รหัสผ่าน",
+    "כניסה":"เข้าสู่ระบบ","סיסמה שגויה":"รหัสผ่านไม่ถูกต้อง","הזן/י סיסמה כדי להיכנס לאפליקציה":"ใส่รหัสผ่านเพื่อเข้าแอป",
+    "מחולל מדבקות ברקוד":"สร้างสติกเกอร์บาร์โค้ด","מחולל שילוט מחיר":"สร้างป้ายราคา","📖 קטלוג דיגיטלי לשיתוף / PDF":"📖 แคตตาล็อกดิจิทัล / PDF",
+    "📅 סידור עבודה":"📅 ตารางงาน","הגשת בקשות":"ส่งคำขอ","⚙️ ניהול":"⚙️ จัดการ","🔒 מנהל":"🔒 ผู้จัดการ","✨ סוכן מסמכים AI":"✨ ผู้ช่วยเอกสาร AI",
+    "הפעלת התראות":"เปิดการแจ้งเตือน","קבל עדכונים חשובים מהחנות ישירות למכשיר.":"รับการแจ้งเตือนสำคัญจากร้านโดยตรงที่เครื่องของคุณ",
+    "הפעל התראות":"เปิดการแจ้งเตือน","אחר כך":"ภายหลัง","כדי לקבל התראות באייפון:":"วิธีรับการแจ้งเตือนบน iPhone:","לחצו על":"แตะ",
+    "שיתוף ⬆︎":"แชร์ ⬆︎","ואז":"แล้วเลือก","הוסף למסך הבית":"เพิ่มไปยังหน้าจอโฮม",", ופתחו את האפליקציה מהמסך הבית.":" แล้วเปิดแอปจากหน้าจอโฮม",
+    "ההתראות חסומות במכשיר הזה.":"การแจ้งเตือนถูกปิดในเครื่องนี้","אייפון:":"iPhone:","הגדרות ➜ עדכונים ➜ עץ האורן ➜ הדליקו":"การตั้งค่า ➜ การแจ้งเตือน ➜ עץ האורן ➜ เปิด",
+    "אפשר עדכונים":"อนุญาตการแจ้งเตือน",
+    "אם עץ האורן לא מופיע שם — מחקו את האפליקציה ממסך הבית, הוסיפו אותה שוב מספארי, ופתחו מהמסך הבית.":"ถ้าไม่เห็น עץ האורן ในรายการ — ลบแอปออกจากหน้าจอโฮม แล้วเพิ่มใหม่จาก Safari และเปิดจากหน้าจอโฮม",
+    "מחירי חיסול":"ราคาโละสต็อก","ממשק תפעול":"ระบบงานร้าน","יח'":"ชิ้น","יח׳":"ชิ้น","הפעלת התראות במכשיר הזה":"เปิดการแจ้งเตือนในเครื่องนี้","חזרה":"กลับ","תוצאות":"ผลลัพธ์"
+  };
+  var NICK={"האלוף":"แชมป์","האגדה":"ตำนาน","המלך":"ราชา","הגיבור":"ฮีโร่","התותח":"ตัวท็อป","החזק":"จอมพลัง","אלוף העולם":"แชมป์โลก","כוח על":"พลังพิเศษ","האגדה החיה":"ตำนานมีชีวิต","איש הברזל":"มนุษย์เหล็ก","מאסטר הכלים":"เซียนเครื่องมือ","ידיים של זהב":"มือทอง","הפטיש":"ค้อนทองคำ","המקצוען":"มืออาชีพ","אשף המברגה":"พ่อมดไขควง","בעל המקצוע":"ช่างฝีมือ","מלך הכלים":"ราชาเครื่องมือ","השמש":"ดวงอาทิตย์","כוכב על":"ซูเปอร์สตาร์","היהלום":"เพชรเม็ดงาม","הפצצה":"ระเบิดพลัง","אחלה גבר":"สุดยอดคน","המגניב":"เท่สุดๆ","תותח על":"ตัวท็อปสุดๆ","זהב טהור":"ทองแท้","הנסיך":"เจ้าชาย","הפגז":"แรงสุดๆ","גבר גבר":"แมนสุดๆ","חד כמו תער":"คมกริบ","קליבר כבד":"รุ่นใหญ่","חיה רעה":"สุดโหด","אלוף בגזרה":"แชมป์ประจำถิ่น"};
+  function nm(s){ s=String(s).trim(); var t=HE2TH.get(s); if(t) return t; if(HE_NAMES.has(s)) enqueue(s); return s; }
+  var PAT=[
+    [/^✓ נספר: (.+) × (.+)$/, function(m){ return "✓ นับแล้ว: "+nm(m[1])+" × "+m[2]; }],
+    [/^ממתין לסנכרון \((\d+)\)$/, function(m){ return "รอซิงค์ ("+m[1]+")"; }],
+    [/^מק״ט (.+?) · סה״כ (.+?) ב-(\d+) רישומים$/, function(m){ return "รหัส "+m[1]+" · รวม "+m[2]+" จาก "+m[3]+" บันทึก"; }],
+    [/^מק״ט (.+)$/, function(m){ return "รหัส "+m[1]; }],
+    [/^מחיר חיסול: (.+)$/, function(m){ return "ราคาโละสต็อก: "+m[1]; }],
+    [/^מחיר: (.+)$/, function(m){ return "ราคา: "+m[1]; }],
+    [/^לפני (\d+) ד׳$/, function(m){ return m[1]+" นาทีที่แล้ว"; }],
+    [/^לפני (\d+) שע׳$/, function(m){ return m[1]+" ชม.ที่แล้ว"; }],
+    [/^לא ניתן לפתוח מצלמה: (.*)$/, function(m){ return "เปิดกล้องไม่ได้: "+m[1]; }],
+    [/^עריכת רישום$/, function(){ return "แก้ไขบันทึก"; }]
+  ];
+  function core(t, depth){
+    if(DICT[t]) return DICT[t];
+    var h=HE2TH.get(t); if(h) return h;
+    if(NICK[t]) return NICK[t];
+    for(var i=0;i<PAT.length;i++){ var m=t.match(PAT[i][0]); if(m) return PAT[i][1](m); }
+    if(!depth && t.indexOf(" · ")>0){
+      var parts=t.split(" · "), ch=false;
+      parts=parts.map(function(p){ var r=core(p.trim(),1); if(r!=null){ ch=true; return r; } return p; });
+      if(ch) return parts.join(" · ");
+    }
+    for(var k in NICK){ if(t.length>k.length&&t.slice(-k.length-1)===" "+k) return t.slice(0,-k.length)+NICK[k]; }
+    if(HE_NAMES.has(t)) enqueue(t);
+    return null;
+  }
+  var HEB=/[\u0590-\u05FF]/;
+  function trStr(s){
+    if(!s||!HEB.test(s)) return null;
+    var t=s.trim(); if(!t) return null;
+    var r=core(t,0); if(r==null||r===t) return null;
+    return s.replace(t,r);
+  }
+  window.T=function(s){ return TH?(trStr(s)||s):s; };
+
+  /* ---------- מעבר על העמוד ---------- */
+  var ATTRS=["placeholder","title","aria-label"];
+  function skip(el){ return el&&el.closest&&el.closest("[data-noi18n],script,style,textarea"); }
+  function doText(n){ var r=trStr(n.data); if(r==null) return;
+    /* מחליפים צומת במקום לשנות אותו — אחרת כרום שומר את כיוון הכתיבה הישן (סוגריים הפוכים) */
+    var par=n.parentNode; if(par){ try{ par.replaceChild(document.createTextNode(r),n); refreshSibs(par); return; }catch(e){} } n.data=r; }
+  /* גם טקסט שכן (למשל מק״ט בסוגריים) צריך צומת חדש, כדי שכרום יחשב מחדש את הכיוון */
+  var SIB=new Set(), sibT=null;
+  function refreshSibs(par){ var blk=par; for(var i=0;i<3&&blk.parentElement&&/^(SPAN|B|SMALL|I|STRONG|EM|A|S|U|LABEL)$/.test(blk.tagName);i++) blk=blk.parentElement;
+    SIB.add(blk); if(!sibT) sibT=Promise.resolve().then(flushSibs); }
+  function flushSibs(){ sibT=null; var L=Array.from(SIB); SIB.clear();
+    L.forEach(function(blk){ if(!blk.isConnected) return;
+      var w=document.createTreeWalker(blk,NodeFilter.SHOW_TEXT), list=[], t; while((t=w.nextNode())) if(!HEB.test(t.data)&&/[()\[\]{}<>]/.test(t.data)) list.push(t);
+      list.forEach(function(t){ var p=t.parentNode; if(p&&p.tagName!=="SCRIPT"&&p.tagName!=="STYLE"&&p.tagName!=="TEXTAREA") p.replaceChild(document.createTextNode(t.data),t); });
+    }); }
+  function doEl(el){ for(var i=0;i<ATTRS.length;i++){ var v=el.getAttribute&&el.getAttribute(ATTRS[i]); if(v){ var r=trStr(v); if(r!=null) el.setAttribute(ATTRS[i],r); } } }
+  function walk(root){
+    if(!root) return;
+    if(root.nodeType===3){ if(!skip(root.parentElement)) doText(root); return; }
+    if(root.nodeType!==1||skip(root)) return;
+    doEl(root);
+    var w=document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT, {acceptNode:function(n){
+      if(n.nodeType===1) return /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.tagName)||n.hasAttribute("data-noi18n")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
+      return NodeFilter.FILTER_ACCEPT; }});
+    var n, todo=[]; while((n=w.nextNode())) todo.push(n);
+    for(var i=0;i<todo.length;i++){ n=todo[i]; if(n.nodeType===3) doText(n); else doEl(n); }
+  }
+  function retranslateAll(){ rebuild(); if(TH) walk(document.body); }
+  window.retranslateAll=retranslateAll;
+
+  if(TH){
+    document.documentElement.setAttribute("lang","th");
+    document.documentElement.setAttribute("dir","ltr");
+    loadCache();
+    var st=document.createElement("style");
+    st.textContent='body{font-family:Heebo,"Noto Sans Thai","Sarabun",Tahoma,sans-serif}'+
+      '#whoNick,.who-nick{display:none!important}#modebar button,#countNav button{font-size:13px}'+
+      '#results .item .nm b{line-height:1.35}#eName{line-height:1.35}th,td{text-align:left}#toast{white-space:normal!important;width:max-content;max-width:calc(100vw - 28px);text-align:center}'+
+      '';
+    document.head.appendChild(st);
+    var oc=window.confirm, op=window.prompt, oa=window.alert;
+    window.confirm=function(m){ return oc.call(window, trStr(String(m))||m); };
+    window.prompt=function(m,d){ return op.call(window, trStr(String(m))||m, d); };
+    window.alert=function(m){ return oa.call(window, trStr(String(m))||m); };
+    new MutationObserver(function(muts){
+      rebuild();
+      for(var i=0;i<muts.length;i++){
+        var m=muts[i];
+        if(m.type==="characterData"){ if(!skip(m.target.parentElement)) doText(m.target); }
+        else if(m.type==="attributes"){ if(!skip(m.target)) doEl(m.target); }
+        else for(var j=0;j<m.addedNodes.length;j++) walk(m.addedNodes[j]);
+      }
+    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});
+    rebuild(true); walk(document.body);
+    // טעינת כל התרגומים מהשרת כשהחיבור מוכן
+    (function waitSb(n){ if(typeof sb!=="undefined"&&sb&&prods().length){ loadAll().then(retranslateAll).catch(function(e){ console.warn(e); }); }
+      else if(n<120) setTimeout(function(){ waitSb(n+1); },500); })(0);
+  }
+
+  /* ---------- כפתורים בתפריט כלים ---------- */
+  function addToolButtons(){
+    var adm=document.getElementById("modAdminBtn"); if(!adm||document.getElementById("modLangBtn")) return;
+    var b1=document.createElement("button"); b1.className="btn"; b1.id="modLangBtn"; b1.type="button";
+    b1.style.cssText="width:100%;margin-top:10px"; b1.setAttribute("data-noi18n","");
+    b1.innerHTML='🌐 שפה · ภาษา <span style="opacity:.75;font-size:13px">'+(TH?"ไทย":"עברית")+'</span>';
+    var b2=document.createElement("button"); b2.className="btn"; b2.id="modThTrBtn"; b2.type="button";
+    b2.style.cssText="width:100%;margin-top:10px"; b2.setAttribute("data-noi18n","");
+    b2.innerHTML='🇹🇭 תרגום מוצרים לתאילנדית';
+    adm.parentNode.insertBefore(b1,adm); adm.parentNode.insertBefore(b2,adm);
+    b1.addEventListener("click",function(){ closeTools(); openLang(); });
+    b2.addEventListener("click",function(){ closeTools(); openMgr(); });
+  }
+  function closeTools(){ try{ closeToolsSheet(); }catch(e){} }
+
+  var SHEET_CSS='position:fixed;inset:0;z-index:320;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';
+  var CARD_CSS='background:var(--surface,#fff);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.2);max-height:88vh;overflow:auto';
+  function openLang(){
+    var ov=document.createElement("div"); ov.setAttribute("data-noi18n",""); ov.style.cssText=SHEET_CSS;
+    ov.innerHTML='<div style="'+CARD_CSS+'"><div style="display:flex;align-items:center;margin-bottom:14px"><b style="flex:1;font-size:18px">🌐 שפה · ภาษา</b>'+
+      '<button type="button" data-x style="border:none;background:var(--surface-2,#eee);width:36px;height:36px;border-radius:10px;font-size:18px;cursor:pointer">✕</button></div>'+
+      langBtn("he","🇮🇱","עברית","כל האפליקציה בעברית")+langBtn("th","🇹🇭","ภาษาไทย","ทั้งแอปเป็นภาษาไทย · รุ่นและรหัสยังเป็นภาษาอังกฤษ")+
+      '<p style="font-size:12.5px;color:var(--ink2,#667);margin:12px 2px 0;line-height:1.5">השפה נשמרת רק במכשיר הזה. מסמכים ללקוחות נשארים תמיד בעברית.<br>ภาษาจะถูกบันทึกเฉพาะในเครื่องนี้</p></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener("click",function(e){
+      if(e.target===ov||e.target.closest("[data-x]")){ ov.remove(); return; }
+      var b=e.target.closest("[data-lang]"); if(!b) return;
+      try{ localStorage.setItem(LANG_KEY,b.dataset.lang); }catch(_){}
+      location.reload();
+    });
+  }
+  function langBtn(code,flag,title,sub){
+    var on=(LANG===code);
+    return '<button type="button" data-lang="'+code+'" style="display:flex;align-items:center;gap:14px;width:100%;text-align:start;margin-bottom:10px;padding:14px 16px;border-radius:14px;cursor:pointer;font-family:inherit;'+
+      'border:2px solid '+(on?'#0B7D71':'var(--line,#ddd)')+';background:'+(on?'#E7F4F1':'var(--card,#fff)')+'">'+
+      '<span style="font-size:30px">'+flag+'</span><span style="flex:1"><b style="display:block;font-size:17px;color:var(--ink,#123)">'+title+'</b>'+
+      '<span style="font-size:13px;color:var(--ink2,#667)">'+sub+'</span></span>'+(on?'<span style="color:#0B7D71;font-size:22px">✓</span>':'')+'</button>';
+  }
+
+  /* ---------- מנהל תרגומי מוצרים (בעברית, לשימוש המנהל) ---------- */
+  function esc2(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  var MG=null;
+  function openMgr(){
+    if(typeof sb==="undefined"||!sb){ toast("אין חיבור לשרת"); return; }
+    var ov=document.createElement("div"); ov.setAttribute("data-noi18n",""); ov.setAttribute("dir","rtl"); ov.style.cssText=SHEET_CSS;
+    ov.innerHTML='<div style="'+CARD_CSS+';text-align:right">'+
+      '<div style="display:flex;align-items:center;margin-bottom:6px"><b style="flex:1;font-size:18px">🇹🇭 תרגום מוצרים לתאילנדית</b>'+
+      '<button type="button" data-x style="border:none;background:var(--surface-2,#eee);width:36px;height:36px;border-radius:10px;font-size:18px;cursor:pointer">✕</button></div>'+
+      '<div id="thStat" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0"></div>'+
+      '<button type="button" class="btn primary" id="thRunAll" style="width:100%;min-height:52px;font-size:16px">טוען…</button>'+
+      '<div id="thProg" style="display:none;margin:10px 0 0"><div style="height:10px;background:var(--surface-2,#eee);border-radius:99px;overflow:hidden"><i id="thBar" style="display:block;height:100%;width:0;background:#0B7D71;transition:width .3s"></i></div>'+
+      '<div id="thProgTxt" style="font-size:13px;color:var(--ink2,#667);margin-top:6px;text-align:center"></div></div>'+
+      '<div class="search" style="margin:16px 0 8px"><input id="thQ" placeholder="חיפוש מוצר לבדיקה או תיקון — שם, מק״ט או תאילנדית" autocomplete="off" style="width:100%"></div>'+
+      '<div id="thList"></div></div>';
+    document.body.appendChild(ov);
+    MG={ov:ov,running:false,stop:false};
+    ov.addEventListener("click",function(e){
+      if(e.target===ov||e.target.closest("[data-x]")){ if(MG) MG.stop=true; ov.remove(); MG=null; return; }
+      if(e.target.closest("#thRunAll")) runAll();
+      var sv=e.target.closest("[data-thsave]"); if(sv) saveManual(sv.dataset.thsave);
+    });
+    ov.querySelector("#thQ").addEventListener("input",renderMgrList);
+    loadAll().then(function(){ renderMgr(); }).catch(function(e){ console.warn(e); toast("שגיאה בטעינת התרגומים"); renderMgr(); });
+  }
+  function renderMgr(){
+    if(!MG) return; rebuild(true);
+    var tot=prods().length, miss=missingList().length, done=tot-miss;
+    var box=function(n,l,c){ return '<div style="background:var(--card,#fff);border:1px solid var(--line,#e3e3e3);border-radius:12px;padding:10px;text-align:center"><b style="display:block;font-size:22px;color:'+c+'">'+n.toLocaleString("he-IL")+'</b><span style="font-size:12.5px;color:var(--ink2,#667)">'+l+'</span></div>'; };
+    MG.ov.querySelector("#thStat").innerHTML=box(tot,"מוצרים","var(--ink,#123)")+box(done,"מתורגמים","#0B7D71")+box(miss,"חסרים",miss?"#C2410C":"#0B7D71");
+    var b=MG.ov.querySelector("#thRunAll");
+    if(!MG.running){ b.disabled=!miss; b.textContent=miss?("תרגם את כל החסרים ("+miss.toLocaleString("he-IL")+")"):"✓ כל המוצרים מתורגמים"; }
+    renderMgrList();
+  }
+  function renderMgrList(){
+    if(!MG) return;
+    var q=(MG.ov.querySelector("#thQ").value||"").trim().toLowerCase(), list=MG.ov.querySelector("#thList");
+    if(q.length<2){ list.innerHTML='<div style="font-size:13px;color:var(--ink2,#667);text-align:center;padding:8px">הקלד לפחות 2 תווים כדי למצוא מוצר. אפשר לתקן תרגום ידנית — התיקון נשמר ולא יידרס.</div>'; return; }
+    var out=[]; var P=prods();
+    for(var i=0;i<P.length&&out.length<40;i++){
+      var p=P[i], th=thFor(p.mktt);
+      var hay=(String(p.name||"")+" "+p.mktt+" "+th).toLowerCase();
+      if(hay.indexOf(q)>=0) out.push([p,th]);
+    }
+    list.innerHTML=out.length?out.map(function(x){ var p=x[0];
+      return '<div style="border:1px solid var(--line,#e3e3e3);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--card,#fff)">'+
+        '<div style="font-size:14px;font-weight:700">'+esc2(p.name)+' <small style="color:var(--ink2,#667);font-weight:500">· '+esc2(p.mktt)+'</small></div>'+
+        '<div style="display:flex;gap:8px;margin-top:8px"><input data-thin="'+esc2(p.mktt)+'" value="'+esc2(x[1])+'" placeholder="אין עדיין תרגום" dir="ltr" lang="th" style="flex:1;min-width:0;padding:9px 11px;border:1px solid var(--line,#ddd);border-radius:10px;font-family:inherit;font-size:15px;text-align:left">'+
+        '<button type="button" class="btn" data-thsave="'+esc2(p.mktt)+'" style="flex:none;width:auto;padding:0 16px;margin:0">שמור</button></div></div>';
+    }).join(""):'<div style="text-align:center;color:var(--ink2,#667);padding:10px">לא נמצא מוצר</div>';
+  }
+  async function saveManual(mktt){
+    var inp=MG&&MG.ov.querySelector('[data-thin="'+CSS.escape(mktt)+'"]'); if(!inp) return;
+    var p=null; try{ p=PRODMAP.get(String(mktt)); }catch(e){}
+    var text=inp.value.trim(); if(!p||!text){ toast("יש להזין תרגום"); return; }
+    try{
+      var r=await sb.functions.invoke("translate-th",{body:{action:"set",mktt:String(mktt),name:String(p.name||"").trim(),text:text}});
+      if(r.error||(r.data&&r.data.error)) throw (r.error||new Error(r.data.error));
+      TR.set(String(mktt),{src:String(p.name||"").trim(),text:text}); saveCache(); rebuild(true); retranslateAll();
+      toast("✓ התרגום נשמר"); renderMgr();
+    }catch(e){ console.warn(e); toast("שגיאה בשמירה — ודא שהפונקציה translate-th עודכנה"); }
+  }
+  async function runAll(){
+    if(!MG||MG.running) return;
+    var todo=missingList(); if(!todo.length) return;
+    MG.running=true; MG.stop=false;
+    var b=MG.ov.querySelector("#thRunAll"); b.disabled=true; b.textContent="מתרגם… אפשר להמשיך לעבוד";
+    MG.ov.querySelector("#thProg").style.display="block";
+    var total=todo.length, done=0, fails=0, size=40, idx=0;
+    function prog(){ if(!MG) return; MG.ov.querySelector("#thBar").style.width=Math.round(done/total*100)+"%";
+      MG.ov.querySelector("#thProgTxt").textContent="תורגמו "+done.toLocaleString("he-IL")+" מתוך "+total.toLocaleString("he-IL")+(fails?" · "+fails+" נכשלו (ינוסו שוב)":""); }
+    prog();
+    async function worker(){
+      while(idx<todo.length&&MG&&!MG.stop){
+        var part=todo.slice(idx,idx+size); idx+=size;
+        try{ await translateBatch(part); }catch(e){ console.warn(e); fails+=part.length; if(String(e&&e.message).indexOf("invalid_api_key")>=0){ toast("מפתח ה-AI לא תקין"); if(MG) MG.stop=true; } }
+        done+=part.length; prog();
+      }
+    }
+    await Promise.all([worker(),worker(),worker()]);
+    if(!MG) return;
+    MG.running=false; renderMgr(); retranslateAll();
+    var left=missingList().length;
+    toast(left?("נשארו "+left+" בלי תרגום — לחץ שוב"):"✓ כל המוצרים תורגמו");
+  }
+
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",addToolButtons); else addToolButtons();
+})();
+</script>
 </body>
 </html>
